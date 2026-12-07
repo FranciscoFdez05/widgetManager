@@ -1,0 +1,167 @@
+import {describe, it} from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    alignAllRows,
+    alignToAnchor,
+    autoArrange,
+    clampRect,
+    collides,
+    compactUp,
+    equalizeToAnchor,
+    findFreeSlot,
+    GridGeometry,
+    placeRect,
+    rectsOverlap,
+} from '../core/gridEngine.js';
+
+const widget = (id, col, row, w, h) => ({id, col, row, w, h});
+const byId = (widgets, id) => widgets.find(candidate => candidate.id === id);
+
+describe('GridGeometry', () => {
+    const geometry = new GridGeometry({originX: 10, originY: 20, width: 500, height: 300, cellSize: 50, gap: 10});
+
+    it('calcula columnas y filas contando el hueco final', () => {
+        // 8 celdas = 8*50 + 7*10 = 470 <= 500; 9 celdas = 530 > 500.
+        assert.equal(geometry.cols, 8);
+        // 5 celdas = 290 <= 300.
+        assert.equal(geometry.rows, 5);
+    });
+
+    it('convierte entre celdas y pixeles', () => {
+        assert.deepEqual(geometry.cellToPixel(2, 1), {x: 130, y: 80});
+        assert.deepEqual(geometry.spanToPixels(3, 2), {width: 170, height: 110});
+        assert.deepEqual(geometry.pixelToCell(130, 80), {col: 2, row: 1});
+    });
+
+    it('redondea a la celda mas cercana y limita a la rejilla', () => {
+        assert.deepEqual(geometry.pixelToCell(158, 109), {col: 2, row: 1});
+        assert.deepEqual(geometry.pixelToCell(-500, 9999), {col: 0, row: 4});
+    });
+
+    it('convierte un tamano en pixeles a celdas con minimo 1', () => {
+        assert.deepEqual(geometry.pixelsToSpan(170, 110), {w: 3, h: 2});
+        assert.deepEqual(geometry.pixelsToSpan(1, 1), {w: 1, h: 1});
+        assert.deepEqual(geometry.pixelsToSpan(99999, 99999), {w: 8, h: 5});
+    });
+
+    it('rechaza parametros invalidos', () => {
+        assert.throws(() => new GridGeometry({originX: 0, originY: 0, width: 1, height: 1, cellSize: 0, gap: 0}), RangeError);
+        assert.throws(() => new GridGeometry({originX: 0, originY: 0, width: 1, height: 1, cellSize: 10, gap: -1}), RangeError);
+    });
+
+    it('tiene al menos una celda aunque no quepa ninguna', () => {
+        const tiny = new GridGeometry({originX: 0, originY: 0, width: 5, height: 5, cellSize: 50, gap: 0});
+        assert.equal(tiny.cols, 1);
+        assert.equal(tiny.rows, 1);
+    });
+});
+
+describe('colisiones y colocacion', () => {
+    it('detecta solapes y no considera solape compartir borde', () => {
+        assert.equal(rectsOverlap(widget('a', 0, 0, 2, 2), widget('b', 1, 1, 2, 2)), true);
+        assert.equal(rectsOverlap(widget('a', 0, 0, 2, 2), widget('b', 2, 0, 2, 2)), false);
+    });
+
+    it('ignora el propio widget al comprobar colisiones', () => {
+        const a = widget('a', 0, 0, 2, 2);
+        assert.equal(collides(a, [a], 'a'), false);
+    });
+
+    it('ajusta el rectangulo a los limites de la rejilla', () => {
+        assert.deepEqual(clampRect(widget('a', 9, 9, 3, 3), 10, 10), widget('a', 7, 7, 3, 3));
+        assert.deepEqual(clampRect(widget('a', 0, 0, 20, 0), 10, 10), widget('a', 0, 0, 10, 1));
+    });
+
+    it('encuentra el hueco libre mas cercano al preferido', () => {
+        const others = [widget('a', 0, 0, 2, 2)];
+        assert.deepEqual(findFreeSlot({w: 2, h: 2}, others, 6, 4, {col: 0, row: 0}), {col: 2, row: 0});
+    });
+
+    it('devuelve null si no hay sitio', () => {
+        assert.equal(findFreeSlot({w: 2, h: 2}, [widget('a', 0, 0, 2, 2)], 2, 2), null);
+    });
+
+    it('placeRect desplaza el widget si choca', () => {
+        const others = [widget('a', 0, 0, 2, 2)];
+        assert.deepEqual(placeRect(widget('b', 1, 0, 2, 2), others, 6, 4), widget('b', 2, 0, 2, 2));
+    });
+});
+
+describe('alineado', () => {
+    it('alinea por arriba los widgets de la misma banda de filas', () => {
+        const widgets = [widget('anchor', 0, 2, 2, 2), widget('b', 3, 3, 2, 2), widget('far', 6, 8, 2, 2)];
+        const result = alignToAnchor(widgets, 'anchor', 'row', 'start', 12, 12);
+        assert.equal(byId(result, 'b').row, 2);
+        assert.equal(byId(result, 'far').row, 8);
+    });
+
+    it('alinea por abajo y por el centro', () => {
+        const widgets = [widget('anchor', 0, 0, 2, 4), widget('b', 3, 0, 2, 2)];
+        assert.equal(byId(alignToAnchor(widgets, 'anchor', 'row', 'end', 12, 12), 'b').row, 2);
+        assert.equal(byId(alignToAnchor(widgets, 'anchor', 'row', 'center', 12, 12), 'b').row, 1);
+    });
+
+    it('alinea columnas', () => {
+        const widgets = [widget('anchor', 2, 0, 4, 2), widget('b', 3, 4, 2, 2)];
+        assert.equal(byId(alignToAnchor(widgets, 'anchor', 'column', 'start', 12, 12), 'b').col, 2);
+        assert.equal(byId(alignToAnchor(widgets, 'anchor', 'column', 'end', 12, 12), 'b').col, 4);
+    });
+
+    it('no aplica un alineado que provocaria colision', () => {
+        const widgets = [widget('anchor', 0, 0, 2, 2), widget('blocker', 3, 0, 2, 1), widget('b', 3, 1, 2, 2)];
+        const result = alignToAnchor(widgets, 'anchor', 'row', 'start', 12, 12);
+        assert.equal(byId(result, 'b').row, 1);
+    });
+
+    it('no modifica la lista original', () => {
+        const widgets = [widget('anchor', 0, 0, 2, 2), widget('b', 3, 1, 2, 2)];
+        alignToAnchor(widgets, 'anchor', 'row', 'start', 12, 12);
+        assert.equal(widgets[1].row, 1);
+    });
+
+    it('rechaza ejes y modos desconocidos', () => {
+        assert.throws(() => alignToAnchor([], 'x', 'diagonal', 'start', 1, 1), RangeError);
+        assert.throws(() => alignToAnchor([], 'x', 'row', 'middle', 1, 1), RangeError);
+    });
+
+    it('devuelve una copia si el ancla no existe', () => {
+        const widgets = [widget('a', 0, 0, 1, 1)];
+        assert.deepEqual(alignToAnchor(widgets, 'missing', 'row', 'start', 4, 4), widgets);
+    });
+
+    it('iguala la altura de la fila', () => {
+        const widgets = [widget('anchor', 0, 0, 2, 3), widget('b', 3, 1, 2, 1)];
+        const b = byId(equalizeToAnchor(widgets, 'anchor', 'row', 12, 12), 'b');
+        assert.deepEqual([b.row, b.h], [0, 3]);
+    });
+
+    it('alinea todas las filas visuales', () => {
+        const widgets = [widget('a', 0, 0, 2, 2), widget('b', 3, 1, 2, 2), widget('c', 0, 5, 2, 2), widget('d', 3, 6, 2, 2)];
+        const result = alignAllRows(widgets, 12, 12);
+        assert.deepEqual(result.map(item => item.row), [0, 0, 5, 5]);
+    });
+});
+
+describe('reorganizacion', () => {
+    it('compacta hacia arriba sin cambiar columnas', () => {
+        const widgets = [widget('a', 0, 3, 2, 2), widget('b', 0, 7, 2, 2), widget('c', 4, 5, 2, 2)];
+        const result = compactUp(widgets, 12, 12);
+        assert.deepEqual(result.map(item => [item.col, item.row]), [[0, 0], [0, 2], [4, 0]]);
+    });
+
+    it('auto-ordena en orden de lectura conservando el orden de la lista', () => {
+        const widgets = [widget('late', 8, 8, 2, 2), widget('first', 5, 0, 3, 2)];
+        const result = autoArrange(widgets, 6, 6);
+        assert.deepEqual(result.map(item => item.id), ['late', 'first']);
+        assert.deepEqual([byId(result, 'first').col, byId(result, 'first').row], [0, 0]);
+        assert.deepEqual([byId(result, 'late').col, byId(result, 'late').row], [3, 0]);
+    });
+
+    it('auto-ordenar nunca produce solapes', () => {
+        const widgets = Array.from({length: 10}, (_, index) => widget(`w${index}`, index, index, 2, 2));
+        const result = autoArrange(widgets, 10, 10);
+        for (const item of result)
+            assert.equal(collides(item, result, item.id), false);
+    });
+});

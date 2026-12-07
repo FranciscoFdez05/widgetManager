@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.widget-manager" path="/org/gnome/shell/extensions/widget-manager/">
+
+    <!-- Disposicion -->
+    <key name="layout" type="s">
+      <default>'{"version":1,"widgets":[{"id":"clock-default","type":"clock","col":0,"row":0,"w":4,"h":2,"config":{},"style":{}},{"id":"calendar-default","type":"calendar","col":0,"row":2,"w":4,"h":4,"config":{},"style":{}},{"id":"notes-default","type":"notes","col":4,"row":0,"w":3,"h":3,"config":{},"style":{}},{"id":"system-default","type":"system","col":4,"row":3,"w":4,"h":3,"config":{},"style":{}}]}'</default>
+      <summary>Disposicion de los widgets en formato JSON</summary>
+    </key>
+    <key name="edit-mode" type="b">
+      <default>false</default>
+      <summary>Modo edicion: permite mover, redimensionar y alinear widgets</summary>
+    </key>
+    <key name="show-grid" type="b">
+      <default>true</default>
+      <summary>Mostrar la rejilla en modo edicion</summary>
+    </key>
+    <key name="cell-size" type="i">
+      <range min="24" max="160"/>
+      <default>64</default>
+      <summary>Lado de una celda en pixeles</summary>
+    </key>
+    <key name="cell-gap" type="i">
+      <range min="0" max="48"/>
+      <default>12</default>
+      <summary>Separacion entre celdas en pixeles</summary>
+    </key>
+    <key name="grid-margin" type="i">
+      <range min="0" max="200"/>
+      <default>24</default>
+      <summary>Margen entre el borde del area de trabajo y la rejilla</summary>
+    </key>
+    <key name="monitor-index" type="i">
+      <range min="-1" max="16"/>
+      <default>-1</default>
+      <summary>Monitor donde se muestran los widgets (-1 = principal)</summary>
+    </key>
+    <key name="grid-columns" type="i">
+      <default>0</default>
+      <summary>Columnas de la rejilla actual (lo escribe la extension; solo lectura para prefs)</summary>
+    </key>
+    <key name="grid-rows" type="i">
+      <default>0</default>
+      <summary>Filas de la rejilla actual (lo escribe la extension; solo lectura para prefs)</summary>
+    </key>
+    <key name="toggle-edit-mode" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;w']</default>
+      <summary>Atajo para activar o desactivar el modo edicion</summary>
+    </key>
+    <key name="profiles" type="s">
+      <default>'{}'</default>
+      <summary>Perfiles de disposicion guardados, en JSON {nombre: disposicion}</summary>
+    </key>
+
+    <!-- Apariencia -->
+    <key name="card-color" type="s">
+      <default>'#1e1e22'</default>
+      <summary>Color de fondo de las tarjetas</summary>
+    </key>
+    <key name="card-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.85</default>
+      <summary>Opacidad del fondo de las tarjetas</summary>
+    </key>
+    <key name="foreground-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Color del texto</summary>
+    </key>
+    <key name="accent-color" type="s">
+      <default>'#e0609a'</default>
+      <summary>Color de acento</summary>
+    </key>
+    <key name="corner-radius" type="i">
+      <range min="0" max="64"/>
+      <default>18</default>
+      <summary>Radio de las esquinas en pixeles</summary>
+    </key>
+    <key name="font-family" type="s">
+      <default>''</default>
+      <summary>Familia tipografica (vacio = la del tema)</summary>
+    </key>
+    <key name="clock-24h" type="b">
+      <default>true</default>
+      <summary>Formato de 24 horas</summary>
+    </key>
+    <key name="calendar-first-day" type="i">
+      <range min="0" max="6"/>
+      <default>1</default>
+      <summary>Primer dia de la semana (0 = domingo, 1 = lunes)</summary>
+    </key>
+
+    <!-- Barra superior -->
+    <key name="topbar-enabled" type="b">
+      <default>false</default>
+      <summary>Aplicar los ajustes de la barra superior</summary>
+    </key>
+    <key name="topbar-color" type="s">
+      <default>'#000000'</default>
+      <summary>Color de fondo de la barra superior</summary>
+    </key>
+    <key name="topbar-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.0</default>
+      <summary>Opacidad del fondo de la barra superior</summary>
+    </key>
+    <key name="topbar-show-activities" type="b">
+      <default>true</default>
+      <summary>Mostrar el boton de Actividades / espacios de trabajo</summary>
+    </key>
+    <key name="topbar-show-clock" type="b">
+      <default>true</default>
+      <summary>Mostrar el reloj</summary>
+    </key>
+    <key name="topbar-clock-position" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="center"/>
+        <choice value="right"/>
+      </choices>
+      <default>'center'</default>
+      <summary>Posicion del reloj</summary>
+    </key>
+    <key name="topbar-show-quick-settings" type="b">
+      <default>true</default>
+      <summary>Mostrar el menu de ajustes rapidos (red, sonido, bateria)</summary>
+    </key>
+    <key name="topbar-style" type="s">
+      <choices>
+        <choice value="docked"/>
+        <choice value="floating"/>
+      </choices>
+      <default>'docked'</default>
+      <summary>Estilo de la barra: pegada arriba o en bloque flotante</summary>
+    </key>
+    <key name="topbar-height" type="i">
+      <range min="0" max="64"/>
+      <default>0</default>
+      <summary>Altura de la barra en pixeles (0 = la del tema)</summary>
+    </key>
+    <key name="topbar-margin" type="i">
+      <range min="0" max="48"/>
+      <default>6</default>
+      <summary>Separacion con los bordes en modo bloque</summary>
+    </key>
+    <key name="topbar-radius" type="i">
+      <range min="0" max="32"/>
+      <default>12</default>
+      <summary>Radio de las esquinas en modo bloque</summary>
+    </key>
+    <key name="topbar-border-width" type="i">
+      <range min="0" max="6"/>
+      <default>0</default>
+      <summary>Grosor del borde en modo bloque (0 = sin borde)</summary>
+    </key>
+    <key name="topbar-border-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Color del borde en modo bloque</summary>
+    </key>
+    <key name="topbar-border-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.15</default>
+      <summary>Opacidad del borde en modo bloque</summary>
+    </key>
+    <key name="topbar-shadow" type="b">
+      <default>false</default>
+      <summary>Sombra en modo bloque</summary>
+    </key>
+    <key name="topbar-dynamic-opacity" type="b">
+      <default>false</default>
+      <summary>Cambiar la opacidad cuando una ventana toca la barra</summary>
+    </key>
+    <key name="topbar-window-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.9</default>
+      <summary>Opacidad de la barra cuando una ventana la toca</summary>
+    </key>
+
+    <!-- Menu de aplicaciones -->
+    <key name="appmenu-enabled" type="b">
+      <default>false</default>
+      <summary>Mostrar el menu de aplicaciones en la barra superior</summary>
+    </key>
+    <key name="appmenu-layout" type="s">
+      <choices>
+        <choice value="classic"/>
+        <choice value="grid"/>
+        <choice value="compact"/>
+      </choices>
+      <default>'classic'</default>
+      <summary>Diseno del menu</summary>
+    </key>
+    <key name="appmenu-position" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="center"/>
+        <choice value="right"/>
+      </choices>
+      <default>'left'</default>
+      <summary>Posicion del boton en la barra</summary>
+    </key>
+    <key name="appmenu-show-icon" type="b">
+      <default>true</default>
+      <summary>Mostrar el icono del boton</summary>
+    </key>
+    <key name="appmenu-icon" type="s">
+      <default>'view-app-grid-symbolic'</default>
+      <summary>Nombre del icono del boton o ruta a una imagen</summary>
+    </key>
+    <key name="appmenu-label" type="s">
+      <default>''</default>
+      <summary>Texto del boton (vacio = solo icono)</summary>
+    </key>
+    <key name="appmenu-width" type="i">
+      <range min="280" max="1400"/>
+      <default>640</default>
+      <summary>Anchura del menu en pixeles</summary>
+    </key>
+    <key name="appmenu-height" type="i">
+      <range min="280" max="1200"/>
+      <default>540</default>
+      <summary>Altura del menu en pixeles</summary>
+    </key>
+    <key name="appmenu-grid-columns" type="i">
+      <range min="3" max="10"/>
+      <default>6</default>
+      <summary>Columnas de la rejilla de iconos</summary>
+    </key>
+    <key name="appmenu-grid-icon-size" type="i">
+      <range min="24" max="96"/>
+      <default>48</default>
+      <summary>Tamano de los iconos en rejilla</summary>
+    </key>
+    <key name="appmenu-list-icon-size" type="i">
+      <range min="16" max="48"/>
+      <default>24</default>
+      <summary>Tamano de los iconos en lista</summary>
+    </key>
+    <key name="appmenu-background-color" type="s">
+      <default>'#1e1e22'</default>
+      <summary>Color de fondo del menu</summary>
+    </key>
+    <key name="appmenu-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.95</default>
+      <summary>Opacidad del fondo del menu</summary>
+    </key>
+    <key name="appmenu-foreground-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Color del texto del menu</summary>
+    </key>
+    <key name="appmenu-radius" type="i">
+      <range min="0" max="40"/>
+      <default>16</default>
+      <summary>Radio de las esquinas del menu</summary>
+    </key>
+    <key name="appmenu-show-recent" type="b">
+      <default>true</default>
+      <summary>Mostrar las aplicaciones mas usadas</summary>
+    </key>
+    <key name="appmenu-show-quick-links" type="b">
+      <default>true</default>
+      <summary>Mostrar accesos a Archivos, Ajustes y Terminal</summary>
+    </key>
+    <key name="appmenu-show-session-buttons" type="b">
+      <default>true</default>
+      <summary>Mostrar los botones de bloquear, cerrar sesion, suspender, reiniciar y apagar</summary>
+    </key>
+    <key name="appmenu-show-user" type="b">
+      <default>true</default>
+      <summary>Mostrar el nombre del usuario</summary>
+    </key>
+    <key name="appmenu-toggle" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;space']</default>
+      <summary>Atajo para abrir o cerrar el menu de aplicaciones</summary>
+    </key>
+  </schema>
+</schemalist>

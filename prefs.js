@@ -1,0 +1,34 @@
+/**
+ * Ventana de preferencias de Widget Manager (libadwaita).
+ */
+
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+
+import {buildAppMenuPage} from './prefs/appMenuPage.js';
+import {buildAppearancePage} from './prefs/appearancePage.js';
+import {buildDockPage} from './prefs/dockPage.js';
+import {buildGeneralPage} from './prefs/generalPage.js';
+import {buildTopBarPage} from './prefs/topBarPage.js';
+import {WidgetsPageController} from './prefs/widgetsPage.js';
+
+const DEFAULT_WINDOW_SIZE = [720, 780];
+
+export default class WidgetManagerPreferences extends ExtensionPreferences {
+    /**
+     * @param {Adw.PreferencesWindow} window
+     */
+    fillPreferencesWindow(window) {
+        const settings = this.getSettings();
+        // Se guarda en la ventana para que GSettings viva tanto como ella y
+        // sigan funcionando los enlaces de las filas.
+        window._widgetManagerSettings = settings;
+
+        window.add(new WidgetsPageController(settings, window).page);
+        window.add(buildGeneralPage(settings));
+        window.add(buildAppearancePage(settings));
+        window.add(buildTopBarPage(settings));
+        window.add(buildAppMenuPage(settings));
+        window.add(buildDockPage());
+        window.set_default_size(...DEFAULT_WINDOW_SIZE);
+    }
+}

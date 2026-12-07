@@ -1,0 +1,129 @@
+/**
+ * Modelo del widget del tiempo sobre la API de Open-Meteo (sin clave).
+ * Construye las URL y transforma las respuestas. Modulo puro.
+ */
+
+export const FORECAST_ENDPOINT = 'https://api.open-meteo.com/v1/forecast';
+export const GEOCODING_ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
+
+/** Codigos WMO agrupados: [codigos, icono de dia, icono de noche, descripcion]. */
+const WEATHER_GROUPS = [
+    [[0], 'weather-clear-symbolic', 'weather-clear-night-symbolic', 'Despejado'],
+    [[1, 2], 'weather-few-clouds-symbolic', 'weather-few-clouds-night-symbolic', 'Poco nuboso'],
+    [[3], 'weather-overcast-symbolic', 'weather-overcast-symbolic', 'Nublado'],
+    [[45, 48], 'weather-fog-symbolic', 'weather-fog-symbolic', 'Niebla'],
+    [[51, 53, 55, 56, 57], 'weather-showers-scattered-symbolic', 'weather-showers-scattered-symbolic', 'Llovizna'],
+    [[61, 63, 65, 66, 67, 80, 81, 82], 'weather-showers-symbolic', 'weather-showers-symbolic', 'Lluvia'],
+    [[71, 73, 75, 77, 85, 86], 'weather-snow-symbolic', 'weather-snow-symbolic', 'Nieve'],
+    [[95, 96, 99], 'weather-storm-symbolic', 'weather-storm-symbolic', 'Tormenta'],
+];
+const CODE_INDEX = new Map(WEATHER_GROUPS.flatMap(group => group[0].map(code => [code, group])));
+
+/**
+ * @param {number} code - Codigo WMO.
+ * @param {boolean} isDay
+ * @returns {{icon: string, label: string}}
+ */
+export function weatherCodeInfo(code, isDay) {
+    const group = CODE_INDEX.get(code);
+    if (!group)
+        return {icon: 'weather-severe-alert-symbolic', label: 'Desconocido'};
+    return {icon: isDay ? group[1] : group[2], label: group[3]};
+}
+
+/**
+ * @param {string} city
+ * @returns {string}
+ * @throws {RangeError} Si la ciudad esta vacia.
+ */
+export function buildGeocodingUrl(city) {
+    const name = (city ?? '').trim();
+    if (!name)
+        throw new RangeError('Indica una ciudad');
+    const params = new URLSearchParams({name, count: '1', language: 'es', format: 'json'});
+    return `${GEOCODING_ENDPOINT}?${params}`;
+}
+
+/**
+ * @typedef {object} Place
+ * @property {string} name
+ * @property {number} latitude
+ * @property {number} longitude
+ */
+
+/**
+ * @param {object} json - Respuesta de la API de geocodificacion.
+ * @returns {Place | null} Null si no hay resultados.
+ */
+export function parseGeocoding(json) {
+    const result = json?.results?.[0];
+    if (!result || !Number.isFinite(result.latitude) || !Number.isFinite(result.longitude))
+        return null;
+    return {name: String(result.name ?? ''), latitude: result.latitude, longitude: result.longitude};
+}
+
+/**
+ * @param {Place} place
+ * @param {'celsius' | 'fahrenheit'} units
+ * @returns {string}
+ */
+export function buildForecastUrl(place, units) {
+    const params = new URLSearchParams({
+        latitude: String(place.latitude),
+        longitude: String(place.longitude),
+        current: 'temperature_2m,weather_code,is_day',
+        hourly: 'temperature_2m,weather_code,is_day',
+        daily: 'temperature_2m_max,temperature_2m_min',
+        timezone: 'auto',
+        forecast_days: '2',
+        temperature_unit: units === 'fahrenheit' ? 'fahrenheit' : 'celsius',
+    });
+    return `${FORECAST_ENDPOINT}?${params}`;
+}
+
+/**
+ * @typedef {object} Forecast
+ * @property {{temperature: number, code: number, isDay: boolean}} current
+ * @property {{max: number, min: number}} today
+ * @property {Array<{time: string, temperature: number, code: number, isDay: boolean}>} hourly
+ */
+
+/**
+ * Extrae lo que pinta el widget. Las horas son locales de la ubicacion
+ * (`timezone=auto`) en formato `YYYY-MM-DDTHH:MM`, por eso se comparan
+ * como texto con la hora actual de la propia respuesta.
+ *
+ * @param {object} json - Respuesta de la API de prevision.
+ * @param {number} hourlyCount - Horas siguientes a devolver.
+ * @returns {Forecast}
+ * @throws {Error} Si la respuesta no tiene los campos esperados.
+ */
+export function parseForecast(json, hourlyCount) {
+    const current = json?.current;
+    const hourly = json?.hourly;
+    const daily = json?.daily;
+    if (!current || !hourly?.time || !daily?.temperature_2m_max)
+        throw new Error('Respuesta del tiempo incompleta');
+
+    const nowHour = String(current.time ?? '').slice(0, 13);
+    const start = Math.max(0, hourly.time.findIndex(time => time.slice(0, 13) > nowHour));
+    const hours = [];
+    for (let index = start; index < hourly.time.length && hours.length < hourlyCount; index++) {
+        hours.push({
+            time: hourly.time[index].slice(11, 16),
+            temperature: hourly.temperature_2m[index],
+            code: hourly.weather_code[index],
+            isDay: hourly.is_day?.[index] !== 0,
+        });
+    }
+
+    return {
+        current: {
+            temperature: current.temperature_2m,
+            code: current.weather_code,
+            isDay: current.is_day !== 0,
+        },
+        today: {max: daily.temperature_2m_max[0], min: daily.temperature_2m_min[0]},
+        hourly: hours,
+    };
+}

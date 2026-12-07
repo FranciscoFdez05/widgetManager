@@ -1,0 +1,13 @@
+# Generados
+schemas/gschemas.compiled
+dist/
+*.zip
+node_modules/
+
+# Entornos y secretos
+.env
+*.db
+__pycache__/
+venv/
+.venv/
+.claude/agent-memory*/

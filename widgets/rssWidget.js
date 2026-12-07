@@ -1,0 +1,123 @@
+/**
+ * Widget de noticias: une varios feeds RSS/Atom y abre cada noticia en el
+ * navegador al pulsarla.
+ */
+
+import Clutter from 'gi://Clutter';
+import Pango from 'gi://Pango';
+import St from 'gi://St';
+
+import {formatAge, mergeFeedItems, parseFeed, parseFeedList} from '../core/rssParser.js';
+import {makeBox} from '../shell/compat.js';
+import {BaseWidget} from './baseWidget.js';
+
+const FEED_CACHE_SECONDS = 10 * 60;
+const RETRY_SECONDS = 5 * 60;
+
+export class RssWidget extends BaseWidget {
+    /** @returns {St.BoxLayout} */
+    buildContent() {
+        const root = makeBox(true, {style_class: 'wm-rss', x_expand: true, y_expand: true});
+        root.add_child(new St.Label({
+            text: this.config.title || 'Noticias',
+            style_class: 'wm-rss-title',
+            style: `color: ${this.theme.accentColor};`,
+        }));
+        this._list = makeBox(true, {x_expand: true, y_expand: true});
+        root.add_child(this._list);
+        return root;
+    }
+
+    start() {
+        this._feeds = parseFeedList(this.config.feeds);
+        if (this._feeds.length === 0) {
+            this._showMessage('Anade feeds en Preferencias > Widgets');
+            return;
+        }
+        this._load();
+    }
+
+    _load() {
+        this.runTask(async () => {
+            const results = await Promise.allSettled(this._feeds.map(url => this._fetchFeed(url)));
+            if (this.destroyed)
+                return;
+            const lists = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+            results.forEach((result, index) => {
+                if (result.status === 'rejected')
+                    console.warn(`[widget-manager] Feed ${this._feeds[index]}: ${result.reason?.message}`);
+            });
+
+            if (lists.length === 0)
+                throw new Error('Ningun feed disponible');
+            this._render(mergeFeedItems(lists, Number(this.config.maxItems) || 6));
+            this._scheduleNext(Math.max(5, Number(this.config.refreshMinutes) || 30) * 60);
+        }, error => {
+            this._showMessage('No se pudieron cargar las noticias');
+            console.warn(`[widget-manager] RSS: ${error.message}`);
+            this._scheduleNext(RETRY_SECONDS);
+        });
+    }
+
+    /**
+     * @param {string} url
+     * @returns {Promise<Array<import('../core/rssParser.js').FeedItem>>}
+     */
+    async _fetchFeed(url) {
+        const xml = await this.services.http.getText(url, {cancellable: this.cancellable, cacheSeconds: FEED_CACHE_SECONDS});
+        return parseFeed(xml).items;
+    }
+
+    /**
+     * @param {number} seconds
+     */
+    _scheduleNext(seconds) {
+        this.addInterval(seconds, () => {
+            this._load();
+            return false;
+        });
+    }
+
+    /**
+     * @param {Array<import('../core/rssParser.js').FeedItem>} items
+     */
+    _render(items) {
+        this._list.destroy_all_children();
+        const now = Date.now();
+        for (const item of items)
+            this._list.add_child(this._buildItem(item, now));
+    }
+
+    /**
+     * @param {import('../core/rssParser.js').FeedItem} item
+     * @param {number} now
+     * @returns {St.Button}
+     */
+    _buildItem(item, now) {
+        const box = makeBox(true, {x_expand: true});
+        const meta = [item.source, item.timestamp ? formatAge(item.timestamp, now) : ''].filter(Boolean).join(' · ');
+        box.add_child(new St.Label({text: meta, style_class: 'wm-rss-meta'}));
+        const title = new St.Label({text: item.title, style_class: 'wm-rss-item-title', x_expand: true});
+        title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        box.add_child(title);
+
+        const button = new St.Button({
+            style_class: 'wm-rss-item',
+            child: box,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            reactive: Boolean(item.link),
+            can_focus: Boolean(item.link),
+        });
+        button.connect('clicked', () => this.services.launcher.openUri(item.link));
+        return button;
+    }
+
+    /**
+     * @param {string} message
+     */
+    _showMessage(message) {
+        this._list.destroy_all_children();
+        this._list.add_child(new St.Label({text: message, style_class: 'wm-rss-meta'}));
+    }
+}

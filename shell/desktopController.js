@@ -1,0 +1,352 @@
+/**
+ * Capa de widgets en el escritorio.
+ *
+ * Crea un actor en el grupo de fondo de la shell (encima del fondo de
+ * pantalla y debajo de todas las ventanas), calcula la rejilla del monitor y
+ * mantiene sincronizados los marcos con la disposicion guardada.
+ */
+
+import Clutter from 'gi://Clutter';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {applyWidgetAction, moveWidget, resizeWidget} from '../core/layoutActions.js';
+import {clampRect, GridGeometry} from '../core/gridEngine.js';
+import {updateWidget} from '../core/layoutModel.js';
+import {mergeTheme, readTheme} from '../core/theme.js';
+import {getWidgetType} from '../core/widgetCatalog.js';
+import {GridOverlay} from './gridOverlay.js';
+import {WidgetFrame} from './widgetFrame.js';
+
+/** Claves cuyo cambio obliga a recalcular la rejilla. */
+const GEOMETRY_KEYS = new Set(['cell-size', 'cell-gap', 'grid-margin', 'monitor-index']);
+/** Claves cuyo cambio obliga a redibujar los widgets. */
+const RENDER_KEYS = new Set([
+    'card-color', 'card-opacity', 'foreground-color', 'accent-color',
+    'corner-radius', 'font-family', 'clock-24h', 'calendar-first-day',
+]);
+const MOVE_ANIMATION_MS = 180;
+
+export class DesktopController {
+    /**
+     * @param {object} params
+     * @param {object} params.settings - Gio.Settings de la extension.
+     * @param {import('../core/layoutStore.js').LayoutStore} params.store
+     * @param {(context: object) => import('../widgets/baseWidget.js').BaseWidget} params.createWidget
+     * @param {import('../widgets/baseWidget.js').WidgetServices} params.services
+     */
+    constructor({settings, store, createWidget, services}) {
+        this._settings = settings;
+        this._store = store;
+        this._createWidget = createWidget;
+        this._services = services;
+        /** @type {Map<string, {frame: WidgetFrame, widget: object, signature: string}>} */
+        this._frames = new Map();
+        this._geometry = null;
+        this._signalIds = [];
+    }
+
+    enable() {
+        this._layer = new St.Widget({name: 'widgetManagerLayer', reactive: false});
+        this._overlay = new GridOverlay();
+        this._layer.add_child(this._overlay);
+        // API privada: es la unica capa entre el fondo y las ventanas. Si
+        // GNOME la cambia, este es el unico punto que hay que adaptar.
+        Main.layoutManager._backgroundGroup.add_child(this._layer);
+
+        this._connect(this._settings, 'changed', (_settings, key) => this._onSettingChanged(key));
+        this._layoutHandlerId = this._store.connectChanged(() => this._syncFrames());
+        this._connect(Main.layoutManager, 'monitors-changed', () => this._rebuild());
+        this._connect(global.display, 'workareas-changed', () => this._rebuild());
+
+        this._rebuild();
+    }
+
+    destroy() {
+        for (const [object, handlerId] of this._signalIds)
+            object.disconnect(handlerId);
+        this._signalIds = [];
+        if (this._layoutHandlerId) {
+            this._store.disconnect(this._layoutHandlerId);
+            this._layoutHandlerId = 0;
+        }
+        this._destroyAllFrames();
+        this._layer?.destroy();
+        this._layer = null;
+        this._overlay = null;
+    }
+
+    /**
+     * @param {GObject.Object} object
+     * @param {string} signal
+     * @param {Function} callback
+     */
+    _connect(object, signal, callback) {
+        this._signalIds.push([object, object.connect(signal, callback)]);
+    }
+
+    /**
+     * @param {string} key
+     */
+    _onSettingChanged(key) {
+        if (GEOMETRY_KEYS.has(key)) {
+            this._rebuild();
+        } else if (RENDER_KEYS.has(key)) {
+            this._destroyAllFrames();
+            this._syncFrames();
+        } else if (key === 'edit-mode' || key === 'show-grid') {
+            this._applyEditMode();
+        }
+    }
+
+    /** Recalcula la rejilla para el monitor elegido y redibuja todo. */
+    _rebuild() {
+        const monitor = this._resolveMonitor();
+        if (!monitor)
+            return;
+
+        const workArea = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
+        const margin = this._settings.get_int('grid-margin');
+        this._layer.set_position(monitor.x, monitor.y);
+        this._layer.set_size(monitor.width, monitor.height);
+        this._overlay.set_size(monitor.width, monitor.height);
+
+        this._geometry = new GridGeometry({
+            originX: workArea.x - monitor.x + margin,
+            originY: workArea.y - monitor.y + margin,
+            width: Math.max(0, workArea.width - 2 * margin),
+            height: Math.max(0, workArea.height - 2 * margin),
+            cellSize: this._settings.get_int('cell-size'),
+            gap: this._settings.get_int('cell-gap'),
+        });
+        this._publishGridSize();
+        this._overlay.setGeometry(this._geometry);
+
+        // Al recrear el fondo (cambio de monitores) la shell inserta actores
+        // nuevos en el grupo; se recoloca la capa arriba por si acaso.
+        Main.layoutManager._backgroundGroup.set_child_above_sibling(this._layer, null);
+
+        this._destroyAllFrames();
+        this._syncFrames();
+        this._applyEditMode();
+    }
+
+    /** @returns {object | null} Monitor de Main.layoutManager.monitors. */
+    _resolveMonitor() {
+        const monitors = Main.layoutManager.monitors;
+        const index = this._settings.get_int('monitor-index');
+        return monitors[index] ?? Main.layoutManager.primaryMonitor ?? null;
+    }
+
+    /**
+     * Guarda columnas y filas para que preferencias pueda colocar widgets
+     * nuevos y aplicar acciones globales sin acceso a la shell.
+     */
+    _publishGridSize() {
+        if (this._settings.get_int('grid-columns') !== this._geometry.cols)
+            this._settings.set_int('grid-columns', this._geometry.cols);
+        if (this._settings.get_int('grid-rows') !== this._geometry.rows)
+            this._settings.set_int('grid-rows', this._geometry.rows);
+    }
+
+    /**
+     * Reconcilia los marcos con la disposicion: recoloca los que solo se han
+     * movido y recrea los que han cambiado de configuracion o estilo.
+     */
+    _syncFrames() {
+        if (!this._geometry)
+            return;
+
+        const layout = this._store.load();
+        const theme = readTheme(this._settings);
+        const liveIds = new Set();
+
+        layout.widgets.forEach(entry => {
+            liveIds.add(entry.id);
+            const signature = JSON.stringify([entry.type, entry.config, entry.style]);
+            const existing = this._frames.get(entry.id);
+            if (existing && existing.signature === signature && this._sameSize(existing.frame, entry)) {
+                this._placeFrame(existing.frame, entry, true);
+                return;
+            }
+            if (existing)
+                this._destroyFrame(entry.id);
+            this._createFrame(entry, theme, signature);
+        });
+
+        for (const id of [...this._frames.keys()]) {
+            if (!liveIds.has(id))
+                this._destroyFrame(id);
+        }
+    }
+
+    /**
+     * Los widgets escalan su contenido al crearse, asi que un cambio de
+     * tamano obliga a recrearlos.
+     *
+     * @param {WidgetFrame} frame
+     * @param {object} entry
+     * @returns {boolean}
+     */
+    _sameSize(frame, entry) {
+        const rect = this._visibleRect(entry);
+        return frame.cellW === rect.w && frame.cellH === rect.h;
+    }
+
+    /**
+     * Rectangulo visible: la disposicion puede venir de un monitor mas
+     * grande, asi que se ajusta a la rejilla actual sin modificar lo guardado.
+     *
+     * @param {object} entry
+     * @returns {{col: number, row: number, w: number, h: number}}
+     */
+    _visibleRect(entry) {
+        return clampRect(entry, this._geometry.cols, this._geometry.rows);
+    }
+
+    /**
+     * @param {object} entry
+     * @param {import('../core/theme.js').Theme} theme
+     * @param {string} signature
+     */
+    _createFrame(entry, theme, signature) {
+        const rect = this._visibleRect(entry);
+        const size = this._geometry.spanToPixels(rect.w, rect.h);
+        const widgetTheme = mergeTheme(theme, entry.style);
+        const minSize = getWidgetType(entry.type).minSize;
+
+        let widget;
+        try {
+            widget = this._createWidget({
+                entry,
+                theme: widgetTheme,
+                settings: this._settings,
+                size,
+                saveConfig: patch => this._store.update(
+                    layout => updateWidget(layout, entry.id, {config: patch})),
+                services: this._services,
+            });
+        } catch (error) {
+            // Un widget roto no debe impedir que se muestren los demas.
+            console.error(`[widget-manager] No se pudo crear el widget ${entry.id}: ${error.message}`);
+            return;
+        }
+
+        const frame = new WidgetFrame({
+            widgetId: entry.id,
+            content: widget.actor,
+            theme: widgetTheme,
+            minPixelSize: this._geometry.spanToPixels(minSize.w, minSize.h),
+            controller: this,
+            onActivate: widget.activatable ? () => widget.activate() : null,
+        });
+        frame.cellW = rect.w;
+        frame.cellH = rect.h;
+        frame.set_size(size.width, size.height);
+        this._placeFrame(frame, entry, false);
+        frame.setEditMode(this._settings.get_boolean('edit-mode'));
+        this._layer.add_child(frame);
+        this._frames.set(entry.id, {frame, widget, signature});
+        widget.start();
+    }
+
+    /**
+     * @param {WidgetFrame} frame
+     * @param {object} entry
+     * @param {boolean} animate
+     */
+    _placeFrame(frame, entry, animate) {
+        const rect = this._visibleRect(entry);
+        const {x, y} = this._geometry.cellToPixel(rect.col, rect.row);
+        const {width, height} = this._geometry.spanToPixels(rect.w, rect.h);
+        if (!animate) {
+            frame.set_position(x, y);
+            return;
+        }
+        frame.ease({
+            x,
+            y,
+            width,
+            height,
+            duration: MOVE_ANIMATION_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+    }
+
+    /**
+     * @param {string} id
+     */
+    _destroyFrame(id) {
+        const record = this._frames.get(id);
+        if (!record)
+            return;
+        this._frames.delete(id);
+        // destroy() del widget destruye su actor, que es hijo de la tarjeta;
+        // despues se destruye el marco con lo que quede.
+        record.widget.destroy();
+        record.frame.destroy();
+    }
+
+    _destroyAllFrames() {
+        for (const id of [...this._frames.keys()])
+            this._destroyFrame(id);
+    }
+
+    _applyEditMode() {
+        const editMode = this._settings.get_boolean('edit-mode');
+        this._overlay.visible = editMode && this._settings.get_boolean('show-grid');
+        for (const {frame} of this._frames.values())
+            frame.setEditMode(editMode);
+    }
+
+    /**
+     * Ejecuta una transformacion y, si no cambia nada (por ejemplo, porque
+     * no habia sitio), devuelve los marcos a su posicion guardada.
+     *
+     * @param {(layout: object) => object} transform
+     */
+    _commit(transform) {
+        let changed = false;
+        try {
+            changed = this._store.update(transform);
+        } catch (error) {
+            console.error(`[widget-manager] No se pudo aplicar el cambio: ${error.message}`);
+        }
+        if (!changed)
+            this._syncFrames();
+    }
+
+    // --- FrameController -------------------------------------------------
+
+    /**
+     * @param {string} id
+     * @param {number} x
+     * @param {number} y
+     */
+    onMoveEnd(id, x, y) {
+        const cell = this._geometry.pixelToCell(x, y);
+        const {cols, rows} = this._geometry;
+        this._commit(layout => moveWidget(layout, id, cell, cols, rows));
+    }
+
+    /**
+     * @param {string} id
+     * @param {number} width
+     * @param {number} height
+     */
+    onResizeEnd(id, width, height) {
+        const span = this._geometry.pixelsToSpan(width, height);
+        const {cols, rows} = this._geometry;
+        this._commit(layout => resizeWidget(layout, id, span, cols, rows));
+    }
+
+    /**
+     * @param {string} id
+     * @param {object} action
+     */
+    onAction(id, action) {
+        const {cols, rows} = this._geometry;
+        this._commit(layout => applyWidgetAction(layout, id, action, cols, rows));
+    }
+}

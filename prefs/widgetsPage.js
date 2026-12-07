@@ -1,0 +1,261 @@
+/**
+ * Pagina "Widgets": anadir y quitar widgets, configuracion y estilo propio
+ * de cada widget, acciones globales sobre la disposicion y perfiles.
+ */
+
+import Adw from 'gi://Adw';
+import Gtk from 'gi://Gtk';
+
+import {addWidgetInFreeSlot, applyGlobalAction} from '../core/layoutActions.js';
+import {removeWidget, replaceWidgets, updateWidget} from '../core/layoutModel.js';
+import {LayoutStore} from '../core/layoutStore.js';
+import {getWidgetType, WIDGET_TYPES} from '../core/widgetCatalog.js';
+import {ProfilesGroup} from './profilesGroup.js';
+import {group} from './rows.js';
+
+const GLOBAL_ACTION_BUTTONS = [
+    ['autoArrange', 'Auto-ordenar', 'Recoloca todos los widgets en filas, sin huecos'],
+    ['compactUp', 'Compactar hacia arriba', 'Sube cada widget hasta el primer hueco de su columna'],
+    ['alignAllRows', 'Alinear filas', 'Iguala el borde superior de los widgets que comparten fila'],
+];
+const DEFAULT_STYLE = {cardOpacity: 0.85, cornerRadius: 18};
+
+export class WidgetsPageController {
+    /**
+     * @param {Gio.Settings} settings
+     * @param {Adw.PreferencesWindow} window - Para mostrar avisos.
+     */
+    constructor(settings, window) {
+        this._settings = settings;
+        this._window = window;
+        this._store = new LayoutStore(settings);
+        this._listRows = [];
+        this._structureSignature = '';
+
+        this.page = new Adw.PreferencesPage({title: 'Widgets', icon_name: 'view-grid-symbolic'});
+        this.page.add(this._buildAddGroup());
+        this._listGroup = group('Widgets en el escritorio');
+        this.page.add(this._listGroup);
+        this.page.add(this._buildActionsGroup());
+        this.page.add(new ProfilesGroup(settings, this._store, window).group);
+
+        this._refreshList();
+        const handlerId = this._store.connectChanged(() => this._refreshList());
+        this.page.connect('destroy', () => this._store.disconnect(handlerId));
+    }
+
+    /** @returns {{cols: number, rows: number} | null} Null si la extension no esta activa. */
+    _gridSize() {
+        const cols = this._settings.get_int('grid-columns');
+        const rows = this._settings.get_int('grid-rows');
+        if (cols > 0 && rows > 0)
+            return {cols, rows};
+        this._toast('Activa la extension para que calcule la rejilla del escritorio');
+        return null;
+    }
+
+    /**
+     * @param {string} message
+     */
+    _toast(message) {
+        this._window.add_toast(new Adw.Toast({title: message, timeout: 3}));
+    }
+
+    /** @returns {Adw.PreferencesGroup} */
+    _buildAddGroup() {
+        const addGroup = group('Anadir widget');
+        const typeRow = new Adw.ComboRow({
+            title: 'Tipo',
+            model: Gtk.StringList.new(WIDGET_TYPES.map(type => type.name)),
+        });
+        const addButton = new Gtk.Button({label: 'Anadir', valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
+        addButton.connect('clicked', () => this._addWidget(WIDGET_TYPES[typeRow.selected].type));
+        typeRow.add_suffix(addButton);
+        addGroup.add(typeRow);
+        return addGroup;
+    }
+
+    /**
+     * @param {string} type
+     */
+    _addWidget(type) {
+        const grid = this._gridSize();
+        if (!grid)
+            return;
+        let added = false;
+        this._store.update(layout => {
+            const result = addWidgetInFreeSlot(layout, type, grid.cols, grid.rows);
+            added = result.added;
+            return result.layout;
+        });
+        if (!added)
+            this._toast('No queda sitio libre en la rejilla para ese widget');
+    }
+
+    /** @returns {Adw.PreferencesGroup} */
+    _buildActionsGroup() {
+        const actionsGroup = group('Organizar', 'Tambien puedes alinear con un widget concreto desde su menu en modo edicion.');
+        for (const [name, title, subtitle] of GLOBAL_ACTION_BUTTONS) {
+            const row = new Adw.ActionRow({title, subtitle});
+            const button = new Gtk.Button({label: 'Aplicar', valign: Gtk.Align.CENTER});
+            button.connect('clicked', () => {
+                const grid = this._gridSize();
+                if (grid)
+                    this._store.update(layout => applyGlobalAction(layout, name, grid.cols, grid.rows));
+            });
+            row.add_suffix(button);
+            row.activatable_widget = button;
+            actionsGroup.add(row);
+        }
+        return actionsGroup;
+    }
+
+    /**
+     * Rehace la lista solo si cambian los widgets o su posicion: los cambios
+     * de estilo hechos desde esta misma lista no deben recrear las filas (se
+     * perderia el foco del control que se esta usando).
+     */
+    _refreshList() {
+        const layout = this._store.load();
+        const signature = JSON.stringify(layout.widgets.map(({id, type, col, row, w, h}) => [id, type, col, row, w, h]));
+        if (signature === this._structureSignature)
+            return;
+        this._structureSignature = signature;
+
+        this._listRows.forEach(row => this._listGroup.remove(row));
+        this._listRows = layout.widgets.map(entry => this._buildWidgetRow(entry));
+        this._listRows.forEach(row => this._listGroup.add(row));
+    }
+
+    /**
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @returns {Adw.ExpanderRow}
+     */
+    _buildWidgetRow(entry) {
+        const row = new Adw.ExpanderRow({
+            title: getWidgetType(entry.type).name,
+            subtitle: `Columna ${entry.col + 1}, fila ${entry.row + 1} - ${entry.w}x${entry.h} celdas`,
+        });
+
+        const removeButton = new Gtk.Button({
+            icon_name: 'user-trash-symbolic',
+            valign: Gtk.Align.CENTER,
+            tooltip_text: 'Eliminar',
+            css_classes: ['flat'],
+        });
+        removeButton.connect('clicked', () => this._store.update(layout => removeWidget(layout, entry.id)));
+        row.add_suffix(removeButton);
+
+        const hasOwnStyle = Object.keys(entry.style).length > 0;
+        const ownStyleRow = new Adw.SwitchRow({title: 'Estilo propio', active: hasOwnStyle});
+        const opacityRow = this._styleSpin(entry, 'cardOpacity', 'Opacidad del fondo',
+            {lower: 0, upper: 1, step: 0.05, digits: 2});
+        const radiusRow = this._styleSpin(entry, 'cornerRadius', 'Radio de las esquinas (px)',
+            {lower: 0, upper: 64, step: 2, digits: 0});
+        opacityRow.sensitive = hasOwnStyle;
+        radiusRow.sensitive = hasOwnStyle;
+
+        ownStyleRow.connect('notify::active', () => {
+            const active = ownStyleRow.active;
+            opacityRow.sensitive = active;
+            radiusRow.sensitive = active;
+            this._store.update(layout => active
+                ? updateWidget(layout, entry.id, {style: {cardOpacity: opacityRow.value, cornerRadius: radiusRow.value}})
+                : clearStyle(layout, entry.id));
+        });
+
+        for (const field of getWidgetType(entry.type).configFields)
+            row.add_row(this._buildConfigRow(entry, field));
+
+        row.add_row(ownStyleRow);
+        row.add_row(opacityRow);
+        row.add_row(radiusRow);
+        return row;
+    }
+
+    /**
+     * Fila de un campo de configuracion del widget, segun su tipo. Los
+     * textos se guardan al pulsar Aplicar (no en cada tecla) porque cada
+     * guardado recrea el widget en el escritorio y puede lanzar peticiones.
+     *
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @param {import('../core/widgetCatalog.js').ConfigField} field
+     * @returns {Adw.PreferencesRow}
+     */
+    _buildConfigRow(entry, field) {
+        const save = value => this._store.update(
+            layout => updateWidget(layout, entry.id, {config: {[field.key]: value}}));
+        const current = entry.config[field.key];
+
+        switch (field.type) {
+        case 'boolean': {
+            const row = new Adw.SwitchRow({title: field.label, active: Boolean(current)});
+            row.connect('notify::active', () => save(row.active));
+            return row;
+        }
+        case 'number': {
+            const row = new Adw.SpinRow({
+                title: field.label,
+                adjustment: new Gtk.Adjustment({
+                    lower: field.min,
+                    upper: field.max,
+                    step_increment: field.step,
+                    page_increment: field.step * 10,
+                }),
+            });
+            row.value = Number(current) || field.min;
+            row.connect('notify::value', () => save(row.value));
+            return row;
+        }
+        case 'choice': {
+            const row = new Adw.ComboRow({
+                title: field.label,
+                model: Gtk.StringList.new(field.choices.map(([, label]) => label)),
+            });
+            row.selected = Math.max(0, field.choices.findIndex(([value]) => value === current));
+            row.connect('notify::selected', () => save(field.choices[row.selected][0]));
+            return row;
+        }
+        default: {
+            const row = new Adw.EntryRow({
+                title: field.label,
+                text: String(current ?? ''),
+                show_apply_button: true,
+                tooltip_text: field.hint ?? '',
+            });
+            row.connect('apply', () => save(row.text.trim()));
+            return row;
+        }
+        }
+    }
+
+    /**
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @param {'cardOpacity' | 'cornerRadius'} styleKey
+     * @param {string} title
+     * @param {{lower: number, upper: number, step: number, digits: number}} range
+     * @returns {Adw.SpinRow}
+     */
+    _styleSpin(entry, styleKey, title, {lower, upper, step, digits}) {
+        const spin = new Adw.SpinRow({
+            title,
+            digits,
+            adjustment: new Gtk.Adjustment({lower, upper, step_increment: step, page_increment: step * 10}),
+        });
+        spin.value = entry.style[styleKey] ?? DEFAULT_STYLE[styleKey];
+        spin.connect('notify::value', () => {
+            if (spin.sensitive)
+                this._store.update(layout => updateWidget(layout, entry.id, {style: {[styleKey]: spin.value}}));
+        });
+        return spin;
+    }
+}
+
+/**
+ * @param {import('../core/layoutModel.js').Layout} layout
+ * @param {string} id
+ * @returns {import('../core/layoutModel.js').Layout}
+ */
+function clearStyle(layout, id) {
+    return replaceWidgets(layout, layout.widgets.map(widget => (widget.id === id ? {...widget, style: {}} : widget)));
+}
