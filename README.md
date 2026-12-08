@@ -36,6 +36,8 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   | Reloj mundial | Hora en varias zonas horarias con indicador de dia +1/-1 | Abre GNOME Relojes |
 
   Cada widget se configura en Preferencias > Widgets (ciudad, feeds, usuario, zonas, duraciones, aplicacion a abrir...).
+
+  Los widgets se adaptan al estado del sistema. Mientras una aplicacion a pantalla completa tapa su monitor (un juego o un video), dejan de leer datos y repintar; se ponen al dia al salir. El Pomodoro sigue contando y avisando igualmente. Al despertar de una suspension se refrescan al momento, sin esperar a que venza su intervalo. Los que descargan datos (tiempo, sol y luna, noticias y GitHub) tambien se refrescan en cuanto vuelve la conexion de red. Las islas junto al dock hacen lo mismo y no leen datos mientras estan ocultas.
 - **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets, donde cada modelo aparece como un boceto con los colores del tema. Para anadir un widget se abre el desplegable "Anadir widget" (cerrado por defecto), se pulsa el tipo y despues el modelo con el que se quiere anadir; el boton de volver regresa a la lista de tipos:
 
   | Widget | Modelos |

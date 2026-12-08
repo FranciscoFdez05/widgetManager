@@ -166,6 +166,15 @@ export class WeatherWidget extends BaseWidget {
         this._load();
     }
 
+    /** @returns {boolean} */
+    get usesNetwork() {
+        return true;
+    }
+
+    refresh() {
+        this._load();
+    }
+
     _load() {
         this.runTask(async () => {
             const place = await this.services.geocoder.resolve(this.config.city, this.cancellable);
@@ -188,10 +197,7 @@ export class WeatherWidget extends BaseWidget {
      * @param {number} seconds
      */
     _scheduleNext(seconds) {
-        this.addInterval(seconds, () => {
-            this._load();
-            return false;
-        });
+        this.scheduleOnce('load', seconds, () => this._load());
     }
 
     /** @returns {number} */

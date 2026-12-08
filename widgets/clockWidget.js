@@ -184,6 +184,10 @@ export class ClockWidget extends BaseWidget {
         });
     }
 
+    refresh() {
+        this._refresh();
+    }
+
     _refresh() {
         const now = GLib.DateTime.new_now_local();
         if (this._timeLabel)

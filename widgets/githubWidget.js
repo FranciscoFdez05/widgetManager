@@ -103,7 +103,18 @@ export class GithubWidget extends BaseWidget {
             this._showMessage('Indica tu usuario en Preferencias > Widgets');
             return;
         }
+        this._url = url;
         this._load(url);
+    }
+
+    /** @returns {boolean} */
+    get usesNetwork() {
+        return true;
+    }
+
+    refresh() {
+        if (this._url)
+            this._load(this._url);
     }
 
     /**
@@ -128,10 +139,7 @@ export class GithubWidget extends BaseWidget {
      * @param {number} seconds
      */
     _scheduleNext(url, seconds) {
-        this.addInterval(seconds, () => {
-            this._load(url);
-            return false;
-        });
+        this.scheduleOnce('load', seconds, () => this._load(url));
     }
 
     /**

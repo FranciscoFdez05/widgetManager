@@ -18,6 +18,7 @@ import {DockInfoController} from './shell/dockInfoController.js';
 import {Geocoder} from './shell/geocoder.js';
 import {HttpClient} from './shell/httpClient.js';
 import {Launcher} from './shell/launcher.js';
+import {SystemEvents} from './shell/systemEvents.js';
 import {TopBarController} from './shell/topBarController.js';
 import {AppMenuController} from './shell/appMenu/appMenuController.js';
 import {createWidget} from './widgets/index.js';
@@ -31,7 +32,9 @@ export default class WidgetManagerExtension extends Extension {
         // Servicios compartidos por todos los widgets (una sola sesion HTTP
         // y una sola cache) que se inyectan en lugar de crearse en cada uno.
         const http = new HttpClient();
-        this._services = {http, geocoder: new Geocoder(http), launcher: new Launcher()};
+        const systemEvents = new SystemEvents();
+        systemEvents.enable();
+        this._services = {http, geocoder: new Geocoder(http), launcher: new Launcher(), systemEvents};
 
         this._desktop = new DesktopController({
             settings: this._settings,
@@ -84,6 +87,7 @@ export default class WidgetManagerExtension extends Extension {
         this._desktop = null;
 
         this._services?.http.destroy();
+        this._services?.systemEvents.destroy();
         this._services = null;
 
         this._settings = null;

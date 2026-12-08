@@ -274,6 +274,10 @@ export class SystemWidget extends BaseWidget {
         return {value, fill};
     }
 
+    refresh() {
+        this._refresh();
+    }
+
     _refresh() {
         this._updateCpu();
         this._updateMemory();

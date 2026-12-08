@@ -34,7 +34,8 @@ export class DockInfoController {
     /**
      * @param {object} params
      * @param {import('gi://Gio').default.Settings} params.settings
-     * @param {{http: object, geocoder: object}} params.services - Servicios compartidos de la extension.
+     * @param {{http: object, geocoder: object, systemEvents: import('./systemEvents.js').SystemEvents}} params.services
+     *   Servicios compartidos de la extension.
      * @param {() => void} params.openPreferences
      */
     constructor({settings, services, openPreferences}) {
@@ -47,6 +48,7 @@ export class DockInfoController {
         this._dashSignalIds = [];
         this._rebuildId = 0;
         this._relayoutId = 0;
+        this._unsubscribeEvents = null;
     }
 
     enable() {
@@ -58,6 +60,13 @@ export class DockInfoController {
         });
         this._connect(Main.layoutManager, 'monitors-changed', () => this._scheduleRelayout());
         this._connect(global.display, 'workareas-changed', () => this._scheduleRelayout());
+        // Tras suspender, los temporizadores de GLib no han avanzado; al
+        // volver la red, el tiempo puede cargarse ya sin esperar su ciclo.
+        const refreshAll = () => this._islands.forEach(island => island.refresh());
+        this._unsubscribeEvents = this._services.systemEvents.subscribe({
+            onResume: refreshAll,
+            onNetworkRestored: refreshAll,
+        });
         this._rebuild();
     }
 
@@ -65,6 +74,8 @@ export class DockInfoController {
         for (const [object, id] of this._signals)
             object.disconnect(id);
         this._signals = [];
+        this._unsubscribeEvents?.();
+        this._unsubscribeEvents = null;
         this._watchDash(null);
         for (const sourceId of [this._rebuildId, this._relayoutId]) {
             if (sourceId)
@@ -216,6 +227,13 @@ class DockInfoIsland {
         });
         this.actor.add_child(this._content);
         this.actor.connect('button-press-event', (_actor, event) => this._onButtonPress(event));
+        // La isla se oculta con pantalla completa (trackFullscreen) o sin
+        // hueco junto al dock; mientras tanto no se leen datos y al volver a
+        // verse se ponen al dia.
+        this.actor.connect('notify::visible', () => {
+            if (this.actor.visible)
+                this.refresh();
+        });
         Main.layoutManager.addChrome(this.actor, {affectsStruts: false, trackFullscreen: true});
     }
 
@@ -230,12 +248,26 @@ class DockInfoIsland {
         for (const id of ids) {
             const indicator = createIndicator(id, services);
             this._content.add_child(indicator.actor);
-            indicator.update();
-            this._sourceIds.push(GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, indicator.intervalSeconds, () => {
+            // Oculta, la primera lectura la hace refresh() al mostrarse.
+            if (this.actor.visible)
                 indicator.update();
+            this._sourceIds.push(GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, indicator.intervalSeconds, () => {
+                if (this.actor.visible)
+                    indicator.update();
                 return GLib.SOURCE_CONTINUE;
             }));
             this._indicators.push(indicator);
+        }
+    }
+
+    /** Lee ya todos los indicadores, fuera de su ciclo. */
+    refresh() {
+        for (const indicator of this._indicators) {
+            try {
+                indicator.update();
+            } catch (error) {
+                console.error(`[widget-manager] Indicador del dock: ${error.message}`);
+            }
         }
     }
 

@@ -16,6 +16,7 @@ import {isCancelledError} from '../shell/httpClient.js';
  * @property {import('../shell/httpClient.js').HttpClient} http
  * @property {import('../shell/geocoder.js').Geocoder} geocoder
  * @property {import('../shell/launcher.js').Launcher} launcher
+ * @property {import('../shell/systemEvents.js').SystemEvents} systemEvents
  */
 
 /**
@@ -47,6 +48,12 @@ export class BaseWidget {
         // que lleguen tarde no toquen actores ya destruidos.
         this.cancellable = new Gio.Cancellable();
         this._sourceIds = new Set();
+        /** @type {Map<string, number>} Tareas de scheduleOnce() por nombre. */
+        this._scheduled = new Map();
+        this._paused = false;
+        // Algun ciclo se salto durante la pausa: al reanudar hay que
+        // refrescar para no mostrar datos viejos.
+        this._missedTick = false;
         this.actor = this.buildContent();
     }
 
@@ -76,9 +83,48 @@ export class BaseWidget {
     /** Accion al pulsar la tarjeta (fuera de modo edicion). */
     activate() {}
 
+    /**
+     * Vuelve a leer los datos ya, fuera de su ciclo. Se llama al despertar
+     * de una suspension, al reanudar tras una pausa en la que se salto algun
+     * ciclo y, si `usesNetwork`, al volver la conexion. Opcional.
+     */
+    refresh() {}
+
+    /**
+     * True si el widget descarga datos de la red y debe refrescarse cuando
+     * vuelve la conexion.
+     *
+     * @returns {boolean}
+     */
+    get usesNetwork() {
+        return false;
+    }
+
     /** @returns {boolean} True si el widget ya se ha destruido. */
     get destroyed() {
         return this.actor === null;
+    }
+
+    /** @returns {boolean} True mientras los ciclos pausables no se ejecutan. */
+    get paused() {
+        return this._paused;
+    }
+
+    /**
+     * Pausa o reanuda los ciclos pausables, por ejemplo mientras una
+     * aplicacion a pantalla completa tapa el escritorio y nadie ve los
+     * widgets. Al reanudar se refresca si se salto algun ciclo.
+     *
+     * @param {boolean} paused
+     */
+    setPaused(paused) {
+        if (paused === this._paused || this.destroyed)
+            return;
+        this._paused = paused;
+        if (!paused && this._missedTick) {
+            this._missedTick = false;
+            this.refresh();
+        }
     }
 
     /**
@@ -86,17 +132,61 @@ export class BaseWidget {
      * se destruya el widget. Los temporizadores se eliminan siempre en
      * `destroy()` para no dejar fuentes de GLib vivas al desactivar.
      *
+     * Mientras el widget esta en pausa los ciclos pausables no llaman a
+     * `callback` pero el temporizador sigue vivo; los que no deben perder
+     * ningun ciclo (una cuenta atras que avisa al terminar) se crean con
+     * `pausable: false`.
+     *
      * @param {number} seconds
      * @param {() => boolean} callback
+     * @param {object} [options]
+     * @param {boolean} [options.pausable=true]
+     * @returns {number} Id del temporizador, para removeInterval().
      */
-    addInterval(seconds, callback) {
+    addInterval(seconds, callback, {pausable = true} = {}) {
         const sourceId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+            if (pausable && this._paused) {
+                this._missedTick = true;
+                return GLib.SOURCE_CONTINUE;
+            }
             const keepRunning = callback();
             if (!keepRunning)
                 this._sourceIds.delete(sourceId);
             return keepRunning ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
         });
         this._sourceIds.add(sourceId);
+        return sourceId;
+    }
+
+    /**
+     * Elimina un temporizador creado con addInterval(). Ignora ids ya
+     * terminados o 0, asi que se puede llamar sin comprobar antes.
+     *
+     * @param {number} sourceId
+     */
+    removeInterval(sourceId) {
+        if (!this._sourceIds.delete(sourceId))
+            return;
+        GLib.source_remove(sourceId);
+    }
+
+    /**
+     * Programa una sola ejecucion de `callback` sustituyendo la anterior
+     * del mismo nombre. Evita que un refresco fuera de ciclo deje dos
+     * cadenas de recarga en paralelo.
+     *
+     * @param {string} name - Identifica la tarea, por ejemplo `load`.
+     * @param {number} seconds
+     * @param {() => void} callback
+     */
+    scheduleOnce(name, seconds, callback) {
+        this.removeInterval(this._scheduled.get(name) ?? 0);
+        const sourceId = this.addInterval(seconds, () => {
+            this._scheduled.delete(name);
+            callback();
+            return false;
+        });
+        this._scheduled.set(name, sourceId);
     }
 
     /**

@@ -138,6 +138,10 @@ export class WorldClockWidget extends BaseWidget {
         });
     }
 
+    refresh() {
+        this._refresh();
+    }
+
     _refresh() {
         const format = this.settings.get_boolean('clock-24h') ? '%H:%M' : '%I:%M %p';
         const localDate = GLib.DateTime.new_now_local().format('%F');

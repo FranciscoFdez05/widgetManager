@@ -59,6 +59,11 @@ export class CalendarWidget extends BaseWidget {
         });
     }
 
+    /** Al despertar de una suspension el dia puede haber cambiado. */
+    refresh() {
+        this._refresh();
+    }
+
     /** Redibuja solo cuando cambia el dia, no en cada comprobacion. */
     _refresh() {
         const now = GLib.DateTime.new_now_local();

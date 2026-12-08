@@ -59,6 +59,16 @@ export class RssWidget extends BaseWidget {
         this._load();
     }
 
+    /** @returns {boolean} */
+    get usesNetwork() {
+        return true;
+    }
+
+    refresh() {
+        if (this._feeds?.length > 0)
+            this._load();
+    }
+
     _load() {
         this.runTask(async () => {
             const results = await Promise.allSettled(this._feeds.map(url => this._fetchFeed(url)));
@@ -94,10 +104,7 @@ export class RssWidget extends BaseWidget {
      * @param {number} seconds
      */
     _scheduleNext(seconds) {
-        this.addInterval(seconds, () => {
-            this._load();
-            return false;
-        });
+        this.scheduleOnce('load', seconds, () => this._load());
     }
 
     /**

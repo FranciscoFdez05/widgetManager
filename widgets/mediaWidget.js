@@ -170,6 +170,11 @@ export class MediaWidget extends BaseWidget {
             this._client.raise(this._busName);
     }
 
+    /** Actualiza la posicion de la pista, que se deja de leer en pausa. */
+    refresh() {
+        this._updatePosition();
+    }
+
     _refresh() {
         if (this.destroyed)
             return;

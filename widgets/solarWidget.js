@@ -155,18 +155,29 @@ export class SolarWidget extends BaseWidget {
                 return;
             setText(this._city, this._place.name);
             this._refresh();
-            this.addInterval(REFRESH_SECONDS, () => {
+            // start() se repite al reintentar o al volver la red: un solo ciclo.
+            this._refreshId ||= this.addInterval(REFRESH_SECONDS, () => {
                 this._refresh();
                 return true;
             });
         }, error => {
             this._eventName.text = 'Ubicacion no disponible';
             console.warn(`[widget-manager] Sol y luna (${this.config.city}): ${error.message}`);
-            this.addInterval(RETRY_SECONDS, () => {
-                this.start();
-                return false;
-            });
+            this.scheduleOnce('retry', RETRY_SECONDS, () => this.start());
         });
+    }
+
+    /** @returns {boolean} */
+    get usesNetwork() {
+        return true;
+    }
+
+    /** Sin ubicacion todavia, reintenta resolverla; con ella, recalcula. */
+    refresh() {
+        if (this._place)
+            this._refresh();
+        else
+            this.start();
     }
 
     _refresh() {

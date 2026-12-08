@@ -56,6 +56,8 @@ export class DesktopController {
         // hay que destruir y recrear los widgets.
         this._geometryKey = null;
         this._rebuildId = 0;
+        this._monitorIndex = -1;
+        this._unsubscribeEvents = null;
         this._signalIds = [];
         // Disposicion leida al empezar un arrastre: la vista previa la
         // consulta en cada movimiento y leerla de GSettings cada vez es caro.
@@ -79,6 +81,14 @@ export class DesktopController {
         // agrupan en un idle y _rebuild() descarta los que no cambian nada.
         this._connect(Main.layoutManager, 'monitors-changed', () => this._scheduleRebuild());
         this._connect(global.display, 'workareas-changed', () => this._scheduleRebuild());
+        this._unsubscribeEvents = this._services.systemEvents.subscribe({
+            onResume: () => this._forEachWidget(widget => widget.refresh()),
+            onNetworkRestored: () => this._forEachWidget(widget => {
+                if (widget.usesNetwork)
+                    widget.refresh();
+            }),
+            onFullscreenChanged: () => this._applyPause(),
+        });
 
         this._rebuild();
     }
@@ -87,6 +97,8 @@ export class DesktopController {
         for (const [object, handlerId] of this._signalIds)
             object.disconnect(handlerId);
         this._signalIds = [];
+        this._unsubscribeEvents?.();
+        this._unsubscribeEvents = null;
         if (this._rebuildId) {
             GLib.source_remove(this._rebuildId);
             this._rebuildId = 0;
@@ -153,6 +165,7 @@ export class DesktopController {
         if (!monitor)
             return;
 
+        this._monitorIndex = monitor.index;
         const workArea = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
         const margin = this._settings.get_int('grid-margin');
         const geometryKey = JSON.stringify([
@@ -163,6 +176,8 @@ export class DesktopController {
         if (geometryKey === this._geometryKey) {
             // Al recrear el fondo la shell puede insertar actores encima.
             Main.layoutManager._backgroundGroup.set_child_above_sibling(this._layer, null);
+            // El monitor elegido puede ser otro aunque mida lo mismo.
+            this._applyPause();
             return;
         }
         this._geometryKey = geometryKey;
@@ -365,6 +380,37 @@ export class DesktopController {
         this._layer.add_child(frame);
         this._frames.set(entry.id, {frame, widget, signature});
         widget.start();
+        widget.setPaused(this._isCovered());
+    }
+
+    /**
+     * @returns {boolean} True si una ventana a pantalla completa tapa el
+     *   monitor de los widgets y nadie puede verlos.
+     */
+    _isCovered() {
+        return this._services.systemEvents.isMonitorInFullscreen(this._monitorIndex);
+    }
+
+    /** Pausa los ciclos de los widgets mientras estan tapados. */
+    _applyPause() {
+        const covered = this._isCovered();
+        this._forEachWidget(widget => widget.setPaused(covered));
+    }
+
+    /**
+     * Aplica `action` a cada widget por separado: un widget que falle no
+     * debe impedir que se actualicen los demas.
+     *
+     * @param {(widget: import('../widgets/baseWidget.js').BaseWidget) => void} action
+     */
+    _forEachWidget(action) {
+        for (const [id, {widget}] of [...this._frames]) {
+            try {
+                action(widget);
+            } catch (error) {
+                console.error(`[widget-manager] Widget ${id}: ${error.message}`);
+            }
+        }
     }
 
     /**

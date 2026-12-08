@@ -186,10 +186,12 @@ export class PomodoroWidget extends BaseWidget {
         this._state = saved?.configKey === configKey ? saved.state : createPomodoro(this._settingsForTimer());
         this._configKey = configKey;
         this._update(this._state);
+        // No se pausa con pantalla completa: tiene que avisar al terminar
+        // la fase aunque haya un juego o un video delante.
         this.addInterval(1, () => {
             this._onTick();
             return true;
-        });
+        }, {pausable: false});
     }
 
     /** @returns {boolean} */
