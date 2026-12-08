@@ -12,7 +12,7 @@ import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 import {toggleIslandItem} from '../core/shellStyles.js';
-import {choiceRow, colorRow, group, spinRow, switchRow} from './rows.js';
+import {choiceRow, colorRow, group, navigationRow, spinRow, switchRow} from './rows.js';
 import {TopBarPreview} from './topBarPreview.js';
 
 const PANEL_STYLE_CHOICES = [
@@ -57,21 +57,62 @@ export function buildTopBarPage(settings) {
     page.add(buildMainGroup(settings));
 
     const contentGroup = buildContentGroup(settings, preview.interfaceSettings);
-    const shapeGroup = buildShapeGroup(settings);
-    const floatingGroup = buildFloatingGroup(settings);
-    const backgroundGroup = buildBackgroundGroup(settings);
-    const islandGroup = buildIslandGroup(settings);
-    for (const dependent of [contentGroup, shapeGroup, floatingGroup, backgroundGroup, islandGroup])
-        page.add(dependent);
+    page.add(contentGroup);
+
+    // Las opciones de estilo van en subpaginas, al estilo de ArcMenu; la
+    // vista previa y el contenido quedan a la vista por ser lo mas usado.
+    const lookGroup = group('Que aspecto debe tener la barra');
+    const floatingRow = navigationRow({
+        iconName: 'view-fullscreen-symbolic',
+        title: 'Bloque flotante',
+        subtitle: 'Separacion con los bordes, esquinas, sombra y borde',
+        buildContent: () => withPreview(settings, buildFloatingGroup(settings)),
+    });
+    const lookRows = [
+        navigationRow({
+            iconName: 'preferences-system-symbolic',
+            title: 'Forma',
+            subtitle: 'Pegada arriba o en bloque, y altura',
+            buildContent: () => withPreview(settings, buildShapeGroup(settings)),
+        }),
+        floatingRow,
+        navigationRow({
+            iconName: 'applications-graphics-symbolic',
+            title: 'Fondo',
+            subtitle: 'Color, opacidad y transparencia dinamica',
+            buildContent: () => withPreview(settings, buildBackgroundGroup(settings)),
+        }),
+        navigationRow({
+            iconName: 'view-app-grid-symbolic',
+            title: 'Islas',
+            subtitle: 'Fondo propio para cada elemento de la barra',
+            buildContent: () => withPreview(settings, buildIslandGroup(settings)),
+        }),
+    ];
+    lookRows.forEach(row => lookGroup.add(row));
+    page.add(lookGroup);
 
     // Sin personalizar, la extension no toca la barra: el resto no aplica.
-    for (const dependent of [contentGroup.customRows, shapeGroup, floatingGroup, backgroundGroup, islandGroup].flat())
+    for (const dependent of [...contentGroup.customRows, lookGroup])
         settings.bind('topbar-enabled', dependent, 'sensitive', Gio.SettingsBindFlags.GET);
     syncWhen(settings, ['topbar-style'], () => {
-        floatingGroup.visible = settings.get_string('topbar-style') === 'floating';
-    }, floatingGroup);
+        floatingRow.visible = settings.get_string('topbar-style') === 'floating';
+    }, floatingRow);
 
     return page;
+}
+
+/**
+ * Antepone una vista previa propia a una subpagina: la de la pagina
+ * principal no se ve mientras se edita dentro. Cada vista previa se
+ * desconecta de GSettings al destruirse con su subpagina.
+ *
+ * @param {Gio.Settings} settings
+ * @param {Adw.PreferencesGroup} settingsGroup
+ * @returns {Array<Adw.PreferencesGroup>}
+ */
+function withPreview(settings, settingsGroup) {
+    return [buildPreviewGroup(new TopBarPreview(settings)), settingsGroup];
 }
 
 /**

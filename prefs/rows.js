@@ -136,3 +136,50 @@ export function rgbaToHex(rgba) {
 export function group(title, description = '') {
     return new Adw.PreferencesGroup({title, description});
 }
+
+/**
+ * Fila que abre una subpagina con boton de volver, al estilo de las
+ * preferencias de ArcMenu: icono, titulo, subtitulo y flecha.
+ *
+ * La subpagina se construye al pulsar la fila y se descarta al volver, asi
+ * la ventana abre rapido aunque haya contenido pesado (bocetos Cairo) y las
+ * senales que conectan sus filas se liberan con ellas. La ventana se obtiene
+ * con `get_root()` para no tener que pasarla por todas las paginas.
+ *
+ * @param {object} params
+ * @param {string} params.iconName - Icono simbolico del tema.
+ * @param {string} params.title - Titulo de la fila y de la subpagina.
+ * @param {string} [params.subtitle]
+ * @param {() => Array<Adw.PreferencesGroup>} params.buildContent - Grupos de la subpagina.
+ * @returns {Adw.ActionRow}
+ */
+export function navigationRow({iconName, title, subtitle = '', buildContent}) {
+    const row = new Adw.ActionRow({title, subtitle, activatable: true});
+    row.add_prefix(new Gtk.Image({icon_name: iconName}));
+    row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+    row.connect('activated', () => {
+        const window = row.get_root();
+        // push_subpage existe desde libadwaita 1.4 (GNOME 45), el minimo
+        // soportado; se comprueba por si la fila acaba fuera de la ventana.
+        if (typeof window?.push_subpage !== 'function') {
+            console.warn(`[widget-manager] No se puede abrir la subpagina "${title}": la ventana no admite subpaginas`);
+            return;
+        }
+        window.push_subpage(buildSubpage(title, buildContent()));
+    });
+    return row;
+}
+
+/**
+ * @param {string} title
+ * @param {Array<Adw.PreferencesGroup>} groups
+ * @returns {Adw.NavigationPage} Pagina con cabecera; la cabecera anade sola
+ *   el boton de volver y el titulo.
+ */
+function buildSubpage(title, groups) {
+    const content = new Adw.PreferencesPage();
+    groups.forEach(prefsGroup => content.add(prefsGroup));
+    const toolbar = new Adw.ToolbarView({content});
+    toolbar.add_top_bar(new Adw.HeaderBar());
+    return new Adw.NavigationPage({title, child: toolbar});
+}

@@ -176,6 +176,8 @@ Requisitos: `gnome-shell` y `glib-compile-schemas` (paquete `libglib2.0-bin`, in
    gnome-extensions prefs widget-manager@francisco
    ```
 
+   Las paginas Menu, Barra superior y Dock siguen el estilo de las preferencias de ArcMenu: una lista corta de filas con flecha, agrupadas por pregunta ("Que aspecto debe tener el menu"), que abren cada una su subpagina con boton de volver. Las subpaginas de la barra superior llevan su propia vista previa.
+
 10. Pulsar `Super+Alt+W` para entrar en el modo edicion y colocar los widgets.
 
 ### Actualizar
