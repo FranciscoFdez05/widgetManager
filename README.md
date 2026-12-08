@@ -125,6 +125,45 @@ Todo esta incluido en la extension: no hace falta instalar ArcMenu, Dash to Pane
 
 Requisitos: `gnome-shell` y `glib-compile-schemas` (paquete `libglib2.0-bin`, instalado por defecto en Ubuntu).
 
+### Dependencias recomendadas
+
+La extension carga sin ellas, pero algunas partes no funcionan del todo:
+
+| Componente | Para que se usa | Paquete |
+|---|---|---|
+| Ubuntu Dock (o Dash to Dock) activado | Pagina Dock, dock flotante e indicadores junto al dock | `gnome-shell-extension-ubuntu-dock` (de serie en Ubuntu) |
+| GNOME Tiempo con una ubicacion anadida | Ubicacion del indicador del tiempo junto al dock; sin ella se deduce de la zona horaria. Tambien se abre al pulsar el widget del tiempo | `gnome-weather` |
+| GNOME Calendario (o Evolution) | Se abre al pulsar el widget de calendario | `gnome-calendar` |
+| git y el clon del repositorio | Boton "Actualizar" de las preferencias | `git` |
+| Herramienta de preferencias | `gnome-extensions prefs` | `gnome-shell-extension-prefs` |
+| Reproductor con MPRIS | Widget multimedia (Rhythmbox, Spotify, Firefox, VLC...) | El que se prefiera |
+| Conexion a internet | Tiempo y sol (Open-Meteo), GitHub y RSS | - |
+
+GNOME Tiempo y GNOME Calendario cuentan tambien si estan instalados como flatpak.
+
+Desde las preferencias (General > Dependencias) se ve el estado de cada una y se arregla lo que falta sin abrir una terminal:
+
+- "Instalar" instala con apt los paquetes que falten. La contrasena de administrador la pide el dialogo de GNOME (`pkexec`).
+- "Activar" activa el dock si esta instalado pero desactivado.
+- "Abrir Tiempo" abre GNOME Tiempo para anadir la ciudad; despues, el boton de recargar del grupo vuelve a comprobar.
+
+Si se instala el dock, hay que cerrar sesion y volver a entrar para que GNOME Shell lo cargue.
+
+Para instalar con apt los paquetes de la tabla que falten desde la terminal (pide `sudo` y confirmacion antes de instalar):
+
+```bash
+sudo apt update
+bash scripts/install.sh deps
+```
+
+Para comprobar el estado sin instalar nada (dock activado, ubicacion del tiempo, aplicaciones y git):
+
+```bash
+bash scripts/install.sh check
+```
+
+`bash scripts/install.sh` hace esta misma comprobacion al terminar la instalacion. La ubicacion del tiempo no se puede configurar desde el script: hay que abrir GNOME Tiempo y anadir la ciudad.
+
 ### Paso a paso
 
 1. Comprobar la version de GNOME Shell (debe estar entre 45 y 50):

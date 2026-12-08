@@ -6,6 +6,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 import {buildAppMenuPage} from './prefs/appMenuPage.js';
 import {buildAppearancePage} from './prefs/appearancePage.js';
+import {DependenciesGroup} from './prefs/dependenciesGroup.js';
 import {buildDockPage} from './prefs/dockPage.js';
 import {buildGeneralPage} from './prefs/generalPage.js';
 import {buildTopBarPage} from './prefs/topBarPage.js';
@@ -26,6 +27,7 @@ export default class WidgetManagerPreferences extends ExtensionPreferences {
 
         window.add(new WidgetsPageController(settings, window).page);
         const generalPage = buildGeneralPage(settings);
+        generalPage.add(new DependenciesGroup({window}).group);
         generalPage.add(new UpdateGroup({
             window,
             extensionPath: this.path,

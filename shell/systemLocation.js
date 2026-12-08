@@ -44,7 +44,7 @@ export async function resolveSystemPlace(geocoder, cancellable = null) {
 /**
  * @returns {import('../core/weatherModel.js').Place | null}
  */
-function readSavedWeatherPlace() {
+export function readSavedWeatherPlace() {
     const source = Gio.SettingsSchemaSource.get_default();
     for (const schemaId of WEATHER_SCHEMAS) {
         const schema = source?.lookup(schemaId, true);
