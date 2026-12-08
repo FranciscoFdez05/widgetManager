@@ -25,6 +25,23 @@ import {createWidget} from './widgets/index.js';
 
 const TOGGLE_EDIT_KEYBINDING = 'toggle-edit-mode';
 
+/**
+ * Activa una pieza registrando su error en lugar de propagarlo: si una
+ * lanzara, la shell marcaria toda la extension como fallida y las piezas
+ * siguientes (por ejemplo la barra tras el escritorio) no llegarian a
+ * aplicarse al arrancar o al desbloquear la sesion.
+ *
+ * @param {string} name - Nombre de la pieza para el log.
+ * @param {{enable: () => void}} controller
+ */
+function enableSafely(name, controller) {
+    try {
+        controller.enable();
+    } catch (error) {
+        console.error(`Widget Manager: no se pudo activar ${name}`, error);
+    }
+}
+
 export default class WidgetManagerExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -42,23 +59,23 @@ export default class WidgetManagerExtension extends Extension {
             createWidget,
             services: this._services,
         });
-        this._desktop.enable();
+        enableSafely('escritorio', this._desktop);
 
         this._topBar = new TopBarController(this._settings);
-        this._topBar.enable();
+        enableSafely('barra superior', this._topBar);
 
         this._appMenu = new AppMenuController(this._settings);
-        this._appMenu.enable();
+        enableSafely('menu de aplicaciones', this._appMenu);
 
         this._dock = new DockController(this._settings);
-        this._dock.enable();
+        enableSafely('dock', this._dock);
 
         this._dockInfo = new DockInfoController({
             settings: this._settings,
             services: this._services,
             openPreferences: () => this.openPreferences(),
         });
-        this._dockInfo.enable();
+        enableSafely('islas del dock', this._dockInfo);
 
         Main.wm.addKeybinding(
             TOGGLE_EDIT_KEYBINDING,
