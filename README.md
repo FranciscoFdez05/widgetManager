@@ -4,9 +4,6 @@ Extension de GNOME Shell para Ubuntu que coloca widgets en el escritorio
 sobre una rejilla configurable y permite personalizar la barra superior y
 el Ubuntu Dock desde una sola ventana de preferencias.
 
-Inspirada en el estilo visual de [Gridgets](https://github.com/rebatnaath/gridgets);
-el codigo es propio.
-
 ## Compatibilidad
 
 | Ubuntu | GNOME Shell |
@@ -28,22 +25,45 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   |---|---|---|
   | Reloj | Hora y fecha, segundos opcionales | Abre GNOME Relojes |
   | Calendario | Mes actual con hoy y fines de semana resaltados | Abre GNOME Calendario |
-  | Notas rapidas | Texto libre y numero de palabras | Lapiz: editor de la nota |
+  | Notas rapidas | Texto libre y numero de palabras | Abre el editor de la nota (tambien el lapiz) |
   | Monitor del sistema | CPU, RAM y disco | Abre el Monitor del sistema |
   | Multimedia | Caratula, titulo, artista y progreso de cualquier reproductor MPRIS (Spotify, Firefox, VLC...) | Botones anterior, reproducir/pausar y siguiente; la tarjeta trae el reproductor al frente |
-  | Tiempo | Temperatura, estado, maxima/minima y prevision por horas (Open-Meteo) | Abre GNOME Tiempo |
-  | Sol y luna | Proxima salida o puesta del sol con cuenta atras y fase lunar (calculo local) | - |
+  | Tiempo | Temperatura, estado, maxima/minima y prevision por horas (Open-Meteo) | Abre GNOME Tiempo; si no esta instalado, la prevision de la ciudad en el navegador (yr.no) |
+  | Sol y luna | Proxima salida o puesta del sol con cuenta atras y fase lunar (calculo local) | Igual que el widget del tiempo |
   | Noticias (RSS) | Ultimas entradas de varios feeds RSS o Atom | Cada noticia se abre en el navegador |
   | Contribuciones GitHub | Total del ultimo ano, rachas y mapa de calor | Abre el perfil |
   | Pomodoro | Temporizador de trabajo y descansos con notificacion | Inicia o pausa; boton para reiniciar la fase |
   | Reloj mundial | Hora en varias zonas horarias con indicador de dia +1/-1 | Abre GNOME Relojes |
 
   Cada widget se configura en Preferencias > Widgets (ciudad, feeds, usuario, zonas, duraciones, aplicacion a abrir...).
-- **Rejilla**: tamano de celda, separacion y margen configurables; los widgets se ajustan a la celda al soltarlos y nunca se solapan.
+- **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets:
+
+  | Widget | Modelos |
+  |---|---|
+  | Reloj | Digital, analogico, minimalista, vertical (horas sobre minutos) |
+  | Calendario | Mes, dia destacado, semana |
+  | Notas rapidas | Nota, lista (cada linea como un punto), destacada (texto grande) |
+  | Monitor del sistema | Barras, anillos, compacto (solo porcentajes) |
+  | Multimedia | Completo, compacto (una fila sin caratula), caratula grande |
+  | Tiempo | Completo, compacto (icono y temperatura), prevision por horas |
+  | Sol y luna | Completo, arco solar, compacto |
+  | Noticias (RSS) | Lista, solo titulares, una a una (rota cada 15 s) |
+  | Contribuciones GitHub | Completo, solo mapa, solo cifras |
+  | Pomodoro | Completo, anillo de progreso, minimalista |
+  | Reloj mundial | Lista, columnas, relojes analogicos |
+
+- **Tarjeta** por widget: normal (con fondo), transparente (sin fondo, el texto lleva sombra) o contorno (solo borde).
+- **Colocacion** (Preferencias > Widgets > Organizar):
+  - rejilla: tamano de celda, separacion y margen configurables; los widgets se ajustan a la celda al soltarlos y nunca se solapan;
+  - libre: cada widget se queda en el pixel exacto donde se suelta, con el tamano que se le de, y puede solaparse con otros.
+
+  Cada widget recuerda su posicion en los dos modos, asi que cambiar de uno a otro no pierde nada. La primera vez que se pasa a libre, los widgets aparecen donde estaban en la rejilla.
 - **Modo edicion** (`Super+Alt+W` o desde preferencias):
   - arrastrar para mover y esquina inferior derecha para redimensionar;
-  - menu de cada widget: tamanos predefinidos (2x2, 4x2, 4x4, 6x2, 2x4, 6x4), alinear la fila o la columna con ese widget (arriba, centro, abajo / izquierda, centro, derecha), igualar altura o anchura, eliminar.
-- **Organizar** (preferencias): auto-ordenar, compactar hacia arriba y alinear todas las filas.
+  - menu de cada widget: modelo, tarjeta, tamanos predefinidos (2x2, 4x2, 4x4, 6x2, 2x4, 6x4) y eliminar;
+  - con rejilla, ademas: alinear la fila o la columna con ese widget (arriba, centro, abajo / izquierda, centro, derecha) e igualar altura o anchura;
+  - en modo libre, ademas: traer al frente y enviar al fondo.
+- **Organizar** (preferencias, solo con rejilla): auto-ordenar, compactar hacia arriba y alinear todas las filas.
 - **Perfiles de disposicion**: guardar la disposicion actual con un nombre, cargarla o borrarla, y exportarla o importarla en JSON.
 - **Apariencia**: color, opacidad, radio y tipografia comunes, y estilo propio (opacidad y radio) por widget.
 - **Barra superior**:
@@ -57,6 +77,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   
   Incluye buscador (sin distinguir tildes), accesos a Archivos, Ajustes y Terminal, y botones para bloquear, cerrar sesion, suspender, reiniciar y apagar. Se puede configurar la posicion, el icono (del tema o una imagen), el texto, el tamano, las columnas, el tamano de los iconos, el color, la opacidad y el radio. Atajo: `Super+Alt+Espacio`.
 - **Dock**: edita los ajustes del propio Ubuntu Dock:
+  - interruptor "Mostrar el dock", que activa o desactiva la extension del dock del sistema (la misma que la aplicacion Extensiones); si se desactiva alli, desde aqui se vuelve a mostrar;
   - estilo pegado al borde o en bloque, posicion, tamano de iconos y longitud;
   - ocultacion automatica e inteligente, retardos, presion y animacion;
   - transparencia fija o dinamica (opacidad minima y maxima), color, esquinas, indicadores y retroiluminacion;
@@ -129,13 +150,32 @@ Requisitos: `gnome-shell` y `glib-compile-schemas` (paquete `libglib2.0-bin`, in
 
 ### Actualizar
 
+Desde la carpeta donde se clono el repositorio:
+
 ```bash
-cd widgetManager
-git pull
-bash scripts/install.sh
+bash scripts/install.sh update
 ```
 
+El script descarga los cambios de GitHub (`git pull --ff-only`), muestra
+la version y los commits nuevos y reinstala la extension. Si ya esta al
+dia no hace nada (`FORCE_REINSTALL=1 bash scripts/install.sh update` para
+reinstalar igualmente). Se niega a actualizar si hay cambios locales en el
+clon o si la rama no sigue a una rama remota. La configuracion guardada
+en GSettings se conserva.
+
+Tambien se puede hacer desde Preferencias > General > Actualizaciones:
+"Buscar actualizaciones" compara la version instalada con el
+`version-name` del `metadata.json` de la rama `main` en GitHub, y
+"Actualizar" ejecuta el mismo `scripts/install.sh update` en el clon.
+Para que las preferencias encuentren el clon, `install.sh` guarda su ruta
+en el fichero `repo-path` de la extension instalada; si se mueve o se
+borra el clon, hay que volver a instalar desde la nueva ubicacion.
+
 Despues, cerrar sesion y volver a entrar para cargar la nueva version.
+
+Al publicar una version nueva hay que subir `version-name` en
+`metadata.json`; si no, "Buscar actualizaciones" no la detecta (aunque
+"Actualizar" descarga igualmente lo que haya en `main`).
 
 ### Desinstalar
 
@@ -177,7 +217,8 @@ No hay variables de entorno.
 
 | Clave | Descripcion |
 |---|---|
-| `layout` | Disposicion de los widgets en JSON (posicion, tamano, configuracion y estilo de cada uno) |
+| `layout` | Disposicion de los widgets en JSON (posicion en la rejilla y en modo libre, tamano, modelo, tarjeta, configuracion y estilo de cada uno) |
+| `placement-mode` | Colocacion de los widgets: `grid` (rejilla) o `free` (libre) |
 | `profiles` | Perfiles de disposicion guardados, en JSON `{nombre: disposicion}` |
 | `edit-mode`, `show-grid` | Modo edicion y rejilla visible |
 | `cell-size`, `cell-gap`, `grid-margin`, `monitor-index` | Geometria de la rejilla |
@@ -247,7 +288,10 @@ Registro de errores: `journalctl -f -o cat /usr/bin/gnome-shell | grep widget-ma
 
 Para anadir un widget nuevo: crear la clase en `widgets/` heredando de
 `BaseWidget`, registrarla en `widgets/index.js` y anadir su entrada en
-`core/widgetCatalog.js`.
+`core/widgetCatalog.js`, con sus modelos en `variants` (el primero es el
+de por defecto). La clase lee el modelo elegido en `this.variant` dentro
+de `buildContent()`. Los dibujos con Cairo (esferas, anillos, arcos) estan
+en `shell/drawing.js` y sus calculos en `core/widgetGraphics.js`.
 
 ## Limitaciones conocidas
 
@@ -255,6 +299,7 @@ Para anadir un widget nuevo: crear la clase en `widgets/` heredando de
 - Los iconos del escritorio de Ubuntu (extension *Desktop Icons NG*) se dibujan en una ventana transparente que puede quedar por encima de los widgets y capturar sus clics. Pendiente de comprobar en 26.04.
 - Si otra extension modifica la barra superior (Just Perfection, Blur my Shell), sus ajustes pueden pisarse con los de esta.
 - El Ubuntu Dock no tiene ajustes para separarlo del borde ni para cambiar el icono del lanzador: la extension lo hace con CSS sobre los selectores internos del dock (`#dashtodockContainer`, `#dash`, `.show-apps-icon`), que podrian cambiar en futuras versiones del dock. Con el estilo "pegado al borde" la separacion deja una franja vacia. Un icono del tema elegido para el lanzador se muestra con sus colores originales, sin adaptarse al color del tema.
+- En modo libre, un widget anadido desde preferencias aparece en el primer hueco de la rejilla, que puede quedar encima de otro colocado a mano; basta con moverlo.
 - La transparencia dinamica de la barra se recalcula con los eventos de ventana (maximizar, mover, cambiar de espacio de trabajo); mientras se arrastra una ventana se actualiza al soltarla.
 - El atajo por defecto del menu es `Super+Alt+Espacio` porque `Super+Espacio` ya cambia la fuente de entrada en GNOME.
 - Servicios externos que usan los widgets (todos sin clave ni cuenta, con timeout de 15 s y cache en memoria): Open-Meteo para el tiempo y para convertir ciudades en coordenadas, los feeds RSS que configures, `github.com` para las contribuciones y las caratulas remotas de los reproductores. No se envia ningun dato personal salvo lo que tu configures (ciudad, usuario de GitHub).

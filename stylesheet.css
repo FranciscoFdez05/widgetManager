@@ -60,6 +60,14 @@
   font-weight: 600;
 }
 
+.wm-clock-time-light {
+  font-weight: 300;
+}
+
+.wm-clock-stacked {
+  spacing: 0;
+}
+
 /* Calendario */
 .wm-calendar-title {
   font-weight: 700;
@@ -85,6 +93,11 @@
   opacity: 0.3;
 }
 
+.wm-calendar-big-day {
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
+
 /* Notas */
 .wm-notes-title {
   font-size: 11px;
@@ -100,6 +113,11 @@
 .wm-notes-footer {
   font-size: 10px;
   opacity: 0.6;
+}
+
+.wm-notes-highlight {
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .wm-notes-entry {
@@ -132,6 +150,20 @@
 
 .wm-bar-fill {
   border-radius: 99px;
+}
+
+.wm-system-columns {
+  spacing: 10px;
+}
+
+.wm-system-ring {
+  spacing: 2px;
+}
+
+.wm-system-figure {
+  font-size: 26px;
+  font-weight: 800;
+  font-feature-settings: "tnum";
 }
 
 /* Tarjetas pulsables */
@@ -194,6 +226,14 @@
 .wm-weather-temp {
   font-size: 34px;
   font-weight: 800;
+}
+
+.wm-weather-temp-small {
+  font-size: 22px;
+}
+
+.wm-weather-compact {
+  spacing: 10px;
 }
 
 .wm-weather-condition,
@@ -262,6 +302,11 @@
 
 .wm-rss-item-title {
   font-size: 12px;
+}
+
+.wm-rss-featured {
+  font-size: 16px;
+  font-weight: 700;
 }
 
 /* GitHub */
@@ -349,6 +394,14 @@
   font-size: 15px;
   font-weight: 800;
   font-feature-settings: "tnum";
+}
+
+.wm-world-column {
+  spacing: 2px;
+}
+
+.wm-world-time-big {
+  font-size: 24px;
 }
 
 /* Menu de aplicaciones. El fondo, el texto y el radio se aplican en linea

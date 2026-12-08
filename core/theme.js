@@ -80,14 +80,58 @@ export function mergeTheme(theme, override = {}) {
 }
 
 /**
+ * @param {string} hex - Color `#rrggbb`.
+ * @returns {{red: number, green: number, blue: number}} Componentes 0..1, para Cairo.
+ * @throws {RangeError} Si el color no tiene el formato esperado.
+ */
+export function hexToRgb(hex) {
+    const match = HEX_COLOR.exec(hex);
+    if (!match)
+        throw new RangeError(`Color no valido: ${hex}`);
+    const value = parseInt(match[1], 16);
+    return {
+        red: ((value >> 16) & 255) / 255,
+        green: ((value >> 8) & 255) / 255,
+        blue: (value & 255) / 255,
+    };
+}
+
+/** Opacidad del borde en el estilo "contorno". */
+const OUTLINE_ALPHA = 0.55;
+
+/**
+ * Fondo y borde segun el estilo de tarjeta. Sin fondo, el texto lleva una
+ * sombra para seguir leyendose sobre fondos de pantalla claros.
+ *
+ * @param {Theme} theme
+ * @param {string} cardStyle - `card`, `transparent` u `outline`.
+ * @returns {Array<string>}
+ */
+function cardStyleDeclarations(theme, cardStyle) {
+    switch (cardStyle) {
+    case 'transparent':
+        return ['background-color: transparent', 'text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6)'];
+    case 'outline':
+        return [
+            'background-color: transparent',
+            `border: 2px solid ${hexToRgba(theme.foregroundColor, OUTLINE_ALPHA)}`,
+            'text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6)',
+        ];
+    default:
+        return [`background-color: ${hexToRgba(theme.cardColor, theme.cardOpacity)}`];
+    }
+}
+
+/**
  * CSS en linea para la tarjeta de un widget.
  *
  * @param {Theme} theme
+ * @param {string} [cardStyle] - `card` (por defecto), `transparent` u `outline`.
  * @returns {string}
  */
-export function buildCardStyle(theme) {
+export function buildCardStyle(theme, cardStyle = 'card') {
     const declarations = [
-        `background-color: ${hexToRgba(theme.cardColor, theme.cardOpacity)}`,
+        ...cardStyleDeclarations(theme, cardStyle),
         `color: ${theme.foregroundColor}`,
         `border-radius: ${Math.round(theme.cornerRadius)}px`,
     ];

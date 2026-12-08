@@ -9,6 +9,7 @@ import {buildAppearancePage} from './prefs/appearancePage.js';
 import {buildDockPage} from './prefs/dockPage.js';
 import {buildGeneralPage} from './prefs/generalPage.js';
 import {buildTopBarPage} from './prefs/topBarPage.js';
+import {UpdateGroup} from './prefs/updateGroup.js';
 import {WidgetsPageController} from './prefs/widgetsPage.js';
 
 const DEFAULT_WINDOW_SIZE = [720, 780];
@@ -24,7 +25,13 @@ export default class WidgetManagerPreferences extends ExtensionPreferences {
         window._widgetManagerSettings = settings;
 
         window.add(new WidgetsPageController(settings, window).page);
-        window.add(buildGeneralPage(settings));
+        const generalPage = buildGeneralPage(settings);
+        generalPage.add(new UpdateGroup({
+            window,
+            extensionPath: this.path,
+            installedVersion: this.metadata['version-name'] ?? '',
+        }).group);
+        window.add(generalPage);
         window.add(buildAppearancePage(settings));
         window.add(buildTopBarPage(settings));
         window.add(buildAppMenuPage(settings));

@@ -123,3 +123,16 @@ export function formatClock(milliseconds) {
     const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1000);
     return `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 }
+
+/**
+ * Fraccion completada de la fase actual, para dibujar el progreso.
+ *
+ * @param {PomodoroState} state
+ * @param {PomodoroSettings} settings
+ * @param {number} now
+ * @returns {number} 0..1.
+ */
+export function phaseProgress(state, settings, now) {
+    const total = phaseDurationMs(settings, state.phase);
+    return Math.min(Math.max(1 - remainingMs(state, now) / total, 0), 1);
+}

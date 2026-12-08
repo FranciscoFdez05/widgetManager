@@ -20,9 +20,16 @@
  */
 
 /**
+ * @typedef {object} WidgetVariant
+ * @property {string} id - Identificador estable que se guarda en `entry.variant`.
+ * @property {string} name - Nombre visible.
+ */
+
+/**
  * @typedef {object} WidgetType
  * @property {string} type - Identificador estable que se guarda en la disposicion.
  * @property {string} name - Nombre visible.
+ * @property {ReadonlyArray<WidgetVariant>} variants - Modelos de presentacion; el primero es el de por defecto.
  * @property {{w: number, h: number}} defaultSize - Tamano inicial en celdas.
  * @property {{w: number, h: number}} minSize - Tamano minimo en celdas.
  * @property {object} defaultConfig - Configuracion inicial del widget.
@@ -38,10 +45,31 @@ const APP_FIELD = Object.freeze({
 
 const CITY_FIELD = Object.freeze({key: 'city', label: 'Ciudad', type: 'text', hint: 'Por ejemplo Madrid o Buenos Aires'});
 
+/**
+ * Estilos de tarjeta que puede elegir cada widget, como pares [valor, etiqueta].
+ * El primero es el de por defecto.
+ */
+export const CARD_STYLES = Object.freeze([
+    ['card', 'Tarjeta'],
+    ['transparent', 'Transparente'],
+    ['outline', 'Contorno'],
+]);
+
+const cardStyleIds = new Set(CARD_STYLES.map(([value]) => value));
+
+/**
+ * @param {Array<[string, string]>} pairs - Pares [id, nombre].
+ * @returns {ReadonlyArray<WidgetVariant>}
+ */
+function variantList(pairs) {
+    return Object.freeze(pairs.map(([id, name]) => Object.freeze({id, name})));
+}
+
 /** @type {ReadonlyArray<WidgetType>} */
 export const WIDGET_TYPES = Object.freeze([
     {
         type: 'clock',
+        variants: variantList([['digital', 'Digital'], ['analog', 'Analogico'], ['minimal', 'Minimalista'], ['stacked', 'Vertical']]),
         name: 'Reloj',
         defaultSize: {w: 4, h: 2},
         minSize: {w: 2, h: 1},
@@ -54,6 +82,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'calendar',
+        variants: variantList([['month', 'Mes'], ['day', 'Dia destacado'], ['week', 'Semana']]),
         name: 'Calendario',
         defaultSize: {w: 4, h: 4},
         minSize: {w: 3, h: 3},
@@ -62,6 +91,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'notes',
+        variants: variantList([['note', 'Nota'], ['list', 'Lista'], ['highlight', 'Destacada']]),
         name: 'Notas rapidas',
         defaultSize: {w: 3, h: 3},
         minSize: {w: 2, h: 2},
@@ -70,6 +100,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'system',
+        variants: variantList([['bars', 'Barras'], ['rings', 'Anillos'], ['compact', 'Compacto']]),
         name: 'Monitor del sistema',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
@@ -82,6 +113,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'media',
+        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['cover', 'Caratula']]),
         name: 'Multimedia',
         defaultSize: {w: 6, h: 3},
         minSize: {w: 4, h: 2},
@@ -94,6 +126,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'weather',
+        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['forecast', 'Prevision']]),
         name: 'Tiempo',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 2, h: 2},
@@ -107,14 +140,16 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'solar',
+        variants: variantList([['full', 'Completo'], ['arc', 'Arco solar'], ['compact', 'Compacto']]),
         name: 'Sol y luna',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
-        defaultConfig: {city: 'Madrid'},
-        configFields: [CITY_FIELD],
+        defaultConfig: {city: 'Madrid', appId: ''},
+        configFields: [CITY_FIELD, APP_FIELD],
     },
     {
         type: 'rss',
+        variants: variantList([['list', 'Lista'], ['headlines', 'Solo titulares'], ['rotating', 'Una a una']]),
         name: 'Noticias (RSS)',
         defaultSize: {w: 5, h: 4},
         minSize: {w: 3, h: 2},
@@ -128,6 +163,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'github',
+        variants: variantList([['full', 'Completo'], ['heatmap', 'Solo mapa'], ['stats', 'Solo cifras']]),
         name: 'Contribuciones GitHub',
         defaultSize: {w: 6, h: 3},
         minSize: {w: 4, h: 2},
@@ -139,6 +175,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'pomodoro',
+        variants: variantList([['full', 'Completo'], ['ring', 'Anillo'], ['minimal', 'Minimalista']]),
         name: 'Pomodoro',
         defaultSize: {w: 3, h: 3},
         minSize: {w: 2, h: 2},
@@ -152,6 +189,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'worldClock',
+        variants: variantList([['list', 'Lista'], ['columns', 'Columnas'], ['analog', 'Analogicos']]),
         name: 'Reloj mundial',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
@@ -179,4 +217,28 @@ export function getWidgetType(type) {
  */
 export function isKnownWidgetType(type) {
     return typesById.has(type);
+}
+
+/**
+ * Modelo valido para un tipo: el pedido si existe, si no el de por defecto.
+ *
+ * @param {string} type
+ * @param {unknown} variant
+ * @returns {string}
+ * @throws {RangeError} Si el tipo no existe.
+ */
+export function resolveVariant(type, variant) {
+    const widgetType = typesById.get(type);
+    if (!widgetType)
+        throw new RangeError(`Tipo de widget desconocido: ${type}`);
+    const match = widgetType.variants.find(candidate => candidate.id === variant);
+    return (match ?? widgetType.variants[0]).id;
+}
+
+/**
+ * @param {unknown} cardStyle
+ * @returns {string} El estilo pedido si existe; si no, el de por defecto.
+ */
+export function resolveCardStyle(cardStyle) {
+    return cardStyleIds.has(cardStyle) ? cardStyle : CARD_STYLES[0][0];
 }

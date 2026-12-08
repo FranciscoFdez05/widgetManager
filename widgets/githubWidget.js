@@ -1,6 +1,8 @@
 /**
  * Widget de contribuciones de GitHub: total del ultimo ano, rachas y mapa
  * de calor de las ultimas semanas. Pulsar la tarjeta abre el perfil.
+ *
+ * Modelos: completo (cifras y mapa), solo mapa y solo cifras.
  */
 
 import Clutter from 'gi://Clutter';
@@ -23,8 +25,16 @@ export class GithubWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
         const root = makeBox(false, {style_class: 'wm-github', x_expand: true, y_expand: true});
+        const showStats = this.variant !== 'heatmap';
+        const showHeatmap = this.variant !== 'stats';
 
-        const stats = makeBox(true, {style_class: 'wm-github-stats'});
+        // Las etiquetas existen siempre (_render y los errores las usan), pero
+        // solo se anaden al arbol si el modelo muestra las cifras.
+        const stats = makeBox(true, {
+            style_class: 'wm-github-stats',
+            x_expand: !showHeatmap,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         this._user = new St.Label({style_class: 'wm-github-user', text: `@${this.config.username || '?'}`});
         this._total = new St.Label({style_class: 'wm-github-total', text: '--', style: `color: ${this.theme.accentColor};`});
         this._streaks = new St.Label({style_class: 'wm-github-detail'});
@@ -32,9 +42,15 @@ export class GithubWidget extends BaseWidget {
             this._streaks].forEach(child => stats.add_child(child));
 
         this._heatmap = makeBox(false, {style_class: 'wm-github-heatmap', x_expand: true,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.CENTER});
+            x_align: showStats ? Clutter.ActorAlign.END : Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER});
+        this._stats = stats;
         root.add_child(stats);
         root.add_child(this._heatmap);
+        if (!showStats)
+            stats.hide();
+        if (!showHeatmap)
+            this._heatmap.hide();
         return root;
     }
 
@@ -52,7 +68,7 @@ export class GithubWidget extends BaseWidget {
         try {
             url = buildContributionsUrl(this.config.username);
         } catch {
-            this._streaks.text = 'Indica tu usuario en Preferencias > Widgets';
+            this._showMessage('Indica tu usuario en Preferencias > Widgets');
             return;
         }
         this._load(url);
@@ -69,7 +85,7 @@ export class GithubWidget extends BaseWidget {
             this._render(parseContributions(html));
             this._scheduleNext(url, REFRESH_SECONDS);
         }, error => {
-            this._streaks.text = 'Sin datos de GitHub';
+            this._showMessage('Sin datos de GitHub');
             console.warn(`[widget-manager] GitHub: ${error.message}`);
             this._scheduleNext(url, RETRY_SECONDS);
         });
@@ -87,6 +103,17 @@ export class GithubWidget extends BaseWidget {
     }
 
     /**
+     * Los avisos van en la columna de cifras; en el modelo "solo mapa" se
+     * muestra esa columna para que el aviso no quede oculto.
+     *
+     * @param {string} message
+     */
+    _showMessage(message) {
+        this._streaks.text = message;
+        this._stats.show();
+    }
+
+    /**
      * @param {{total: number | null, days: Array<{date: string, level: number}>}} data
      */
     _render({total, days}) {
@@ -94,11 +121,15 @@ export class GithubWidget extends BaseWidget {
         const streaks = computeStreaks(days, today);
         this._total.text = total === null ? String(days.filter(day => day.level > 0).length) : String(total);
         this._streaks.text = `Racha ${streaks.current}d · maxima ${streaks.longest}d`;
+        this._stats.visible = this.variant !== 'heatmap';
+        if (this.variant === 'stats')
+            return;
 
         // El mapa ocupa el ancho que queda; el tamano de celda sale de la
         // altura (7 filas) y el numero de semanas de lo que cabe a lo ancho.
         const cell = Math.max(6, Math.floor((this.size.height - 32 - 6 * CELL_GAP) / 7));
-        const availableWidth = Math.max(0, this.size.width - STATS_WIDTH - 32);
+        const statsWidth = this.variant === 'heatmap' ? 0 : STATS_WIDTH;
+        const availableWidth = Math.max(0, this.size.width - statsWidth - 32);
         const fitWeeks = Math.max(1, Math.floor((availableWidth + CELL_GAP) / (cell + CELL_GAP)));
         const weeks = Math.min(fitWeeks, Number(this.config.weeks) || 26);
 

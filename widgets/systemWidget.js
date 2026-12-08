@@ -1,5 +1,7 @@
 /**
- * Widget de monitor del sistema: CPU, memoria y disco.
+ * Widget de monitor del sistema: CPU, memoria y disco, en tres modelos:
+ * barras con el detalle en bytes, anillos con el porcentaje y compacto
+ * (solo porcentajes grandes).
  *
  * Lee /proc directamente (ficheros virtuales que se generan al instante en
  * memoria, por lo que la lectura sincrona no bloquea la shell) y el espacio
@@ -14,12 +16,22 @@ import St from 'gi://St';
 
 import {cpuUsage, formatBytes, parseCpuTimes, parseMeminfo} from '../core/systemParsers.js';
 import {makeBox} from '../shell/compat.js';
+import {createDrawingArea, drawRing} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
 const MIN_INTERVAL_SECONDS = 1;
 const DISK_ATTRIBUTES = 'filesystem::size,filesystem::free';
 const decoder = new TextDecoder();
+const RING_LINE_RATIO = 0.12;
+
+/**
+ * @param {number} fraction
+ * @returns {string} Porcentaje redondeado, por ejemplo `63 %`.
+ */
+function formatPercent(fraction) {
+    return `${Math.round(Math.min(Math.max(fraction, 0), 1) * 100)} %`;
+}
 
 /**
  * @param {string} path
@@ -34,18 +46,74 @@ function readTextFile(path) {
 export class SystemWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
-        const box = makeBox(true, {
-            style_class: 'wm-system',
+        const isBars = this.variant !== 'rings' && this.variant !== 'compact';
+        const box = makeBox(isBars, {
+            style_class: isBars ? 'wm-system' : 'wm-system wm-system-columns',
             x_expand: true,
             y_expand: true,
-            y_align: Clutter.ActorAlign.CENTER,
+            y_align: isBars ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
         });
+        const build = {
+            rings: (parent, title) => this._buildRing(parent, title),
+            compact: (parent, title) => this._buildFigure(parent, title),
+        }[this.variant] ?? ((parent, title) => this._buildRow(parent, title));
         this._rows = {
-            cpu: this._buildRow(box, 'CPU'),
-            memory: this._buildRow(box, 'RAM'),
-            disk: this._buildRow(box, 'Disco'),
+            cpu: build(box, 'CPU'),
+            memory: build(box, 'RAM'),
+            disk: build(box, 'Disco'),
         };
         return box;
+    }
+
+    /**
+     * Anillo con el porcentaje debajo.
+     *
+     * @param {St.BoxLayout} parent
+     * @param {string} title
+     * @returns {{value: St.Label, ring: St.DrawingArea, fraction: number}}
+     */
+    _buildRing(parent, title) {
+        const column = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-system-ring'});
+        const row = {value: null, ring: null, fraction: 0};
+        row.ring = createDrawingArea((cr, width, height) => {
+            const lineWidth = Math.max(3, Math.min(width, height) * RING_LINE_RATIO);
+            drawRing(cr, {
+                centerX: width / 2,
+                centerY: height / 2,
+                radius: Math.min(width, height) / 2 - lineWidth,
+                lineWidth,
+                fraction: row.fraction,
+                trackColor: this.theme.foregroundColor,
+                fillColor: this.theme.accentColor,
+            });
+        });
+        row.value = new St.Label({text: '--', style_class: 'wm-system-value', x_align: Clutter.ActorAlign.CENTER});
+        column.add_child(row.ring);
+        column.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
+        column.add_child(row.value);
+        parent.add_child(column);
+        return row;
+    }
+
+    /**
+     * Cifra grande con el nombre debajo.
+     *
+     * @param {St.BoxLayout} parent
+     * @param {string} title
+     * @returns {{value: St.Label}}
+     */
+    _buildFigure(parent, title) {
+        const column = makeBox(true, {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        const value = new St.Label({
+            text: '--',
+            style_class: 'wm-system-figure',
+            style: `color: ${this.theme.accentColor};`,
+            x_align: Clutter.ActorAlign.CENTER,
+        });
+        column.add_child(value);
+        column.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
+        parent.add_child(column);
+        return {value};
     }
 
     /** @returns {boolean} */
@@ -148,25 +216,35 @@ export class SystemWidget extends BaseWidget {
     }
 
     /**
-     * @param {{value: St.Label, fill: St.Widget}} row
+     * Las barras muestran el detalle en bytes; los anillos y el modelo
+     * compacto, el porcentaje.
+     *
+     * @param {{value: St.Label, fill?: St.Widget, ring?: St.DrawingArea, fraction?: number}} row
      * @param {number} fraction
-     * @param {string} text
+     * @param {string} detail
      */
-    _setRow(row, fraction, text) {
-        row.value.text = text;
-        row.fill.scale_x = Math.min(Math.max(fraction, 0), 1);
+    _setRow(row, fraction, detail) {
+        const value = Math.min(Math.max(fraction, 0), 1);
+        row.value.text = row.fill ? detail : formatPercent(value);
+        if (row.fill)
+            row.fill.scale_x = value;
+        if (row.ring) {
+            row.fraction = value;
+            row.ring.queue_repaint();
+        }
     }
 
     /**
      * Muestra el fallo en el propio widget y lo registra una sola vez por
      * fila para no llenar el journal cada pocos segundos.
      *
-     * @param {{value: St.Label, fill: St.Widget, logged?: boolean}} row
+     * @param {{value: St.Label, fill?: St.Widget, logged?: boolean}} row
      * @param {Error} error
      */
     _showError(row, error) {
         row.value.text = 'n/d';
-        row.fill.scale_x = 0;
+        if (row.fill)
+            row.fill.scale_x = 0;
         if (!row.logged) {
             console.warn(`[widget-manager] Monitor del sistema: ${error.message}`);
             row.logged = true;

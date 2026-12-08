@@ -5,6 +5,9 @@
 
 export const FORECAST_ENDPOINT = 'https://api.open-meteo.com/v1/forecast';
 export const GEOCODING_ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
+/** Pagina web de prevision (yr.no) que acepta coordenadas sin necesitar id de ciudad. */
+export const FORECAST_PAGE_ENDPOINT = 'https://www.yr.no/en/forecast/daily-table';
+const FORECAST_PAGE_DECIMALS = 4;
 
 /** Codigos WMO agrupados: [codigos, icono de dia, icono de noche, descripcion]. */
 const WEATHER_GROUPS = [
@@ -79,6 +82,28 @@ export function buildForecastUrl(place, units) {
         temperature_unit: units === 'fahrenheit' ? 'fahrenheit' : 'celsius',
     });
     return `${FORECAST_ENDPOINT}?${params}`;
+}
+
+/**
+ * Pagina web con la prevision de varios dias de un lugar. Se abre al pulsar
+ * el widget cuando no esta instalada ninguna aplicacion del tiempo (Ubuntu
+ * no trae GNOME Tiempo de serie).
+ *
+ * @param {Place | null} place
+ * @returns {string | null} Null si el lugar no tiene coordenadas validas.
+ *
+ * Example:
+ *     buildForecastPageUrl({name: 'Madrid', latitude: 40.4168, longitude: -3.7038})
+ *     // 'https://www.yr.no/en/forecast/daily-table/40.4168,-3.7038'
+ */
+export function buildForecastPageUrl(place) {
+    const latitude = place?.latitude;
+    const longitude = place?.longitude;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+        return null;
+    // Redondear evita URL larguisimas y 4 decimales (unos 11 m) sobran.
+    const point = [latitude, longitude].map(value => Number(value.toFixed(FORECAST_PAGE_DECIMALS)));
+    return `${FORECAST_PAGE_ENDPOINT}/${point.join(',')}`;
 }
 
 /**

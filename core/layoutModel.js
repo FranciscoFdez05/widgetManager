@@ -6,7 +6,7 @@
  * siempre objetos nuevos en lugar de mutar los existentes.
  */
 
-import {getWidgetType, isKnownWidgetType} from './widgetCatalog.js';
+import {getWidgetType, isKnownWidgetType, resolveCardStyle, resolveVariant} from './widgetCatalog.js';
 
 export const LAYOUT_VERSION = 1;
 
@@ -38,6 +38,21 @@ export class LayoutError extends Error {
  * @property {number} h
  * @property {object} config - Configuracion especifica del tipo.
  * @property {{cardOpacity?: number, cornerRadius?: number}} style - Estilo propio.
+ * @property {string} variant - Modelo de presentacion (ver `WidgetType.variants`).
+ * @property {string} cardStyle - Estilo de tarjeta (ver `CARD_STYLES`).
+ * @property {FreeRect} [free] - Posicion y tamano en modo libre. Si falta, se
+ *   deriva de la posicion en la rejilla.
+ */
+
+/**
+ * Rectangulo en pixeles relativo a la esquina superior izquierda de la zona
+ * de widgets (area de trabajo menos el margen).
+ *
+ * @typedef {object} FreeRect
+ * @property {number} x
+ * @property {number} y
+ * @property {number} width
+ * @property {number} height
  */
 
 /**
@@ -98,7 +113,7 @@ export function serializeLayout(layout) {
 function normalizeEntry(candidate) {
     if (!candidate || typeof candidate !== 'object')
         return null;
-    const {id, type, col, row, w, h, config, style} = candidate;
+    const {id, type, col, row, w, h, config, style, variant, cardStyle, free} = candidate;
     if (typeof id !== 'string' || id === '' || !isKnownWidgetType(type))
         return null;
     if (![col, row].every(isNonNegativeInteger) || ![w, h].every(isPositiveInteger))
@@ -116,7 +131,44 @@ function normalizeEntry(candidate) {
             ...(isPlainObject(config) ? config : {}),
         },
         style: normalizeStyle(style),
+        variant: resolveVariant(type, variant),
+        cardStyle: resolveCardStyle(cardStyle),
+        ...freeField(normalizeFreeRect(free)),
     };
+}
+
+/**
+ * Valida un rectangulo del modo libre. Lo que no sea valido se descarta y el
+ * widget vuelve a usar su posicion de la rejilla.
+ *
+ * @param {unknown} free
+ * @returns {FreeRect | null}
+ */
+export function normalizeFreeRect(free) {
+    if (!isPlainObject(free))
+        return null;
+    const {x, y, width, height} = free;
+    if (![x, y, width, height].every(value => typeof value === 'number' && Number.isFinite(value)))
+        return null;
+    if (width <= 0 || height <= 0)
+        return null;
+    return {
+        x: Math.max(0, Math.round(x)),
+        y: Math.max(0, Math.round(y)),
+        width: Math.round(width),
+        height: Math.round(height),
+    };
+}
+
+/**
+ * La clave `free` solo se incluye cuando hay rectangulo, para no guardar
+ * `"free": null` en cada widget de la rejilla.
+ *
+ * @param {FreeRect | null} rect
+ * @returns {{free?: FreeRect}}
+ */
+function freeField(rect) {
+    return rect ? {free: rect} : {};
 }
 
 /**
@@ -157,6 +209,8 @@ export function createWidgetEntry(type, position, makeId = defaultMakeId) {
         h: widgetType.defaultSize.h,
         config: {...widgetType.defaultConfig},
         style: {},
+        variant: widgetType.variants[0].id,
+        cardStyle: resolveCardStyle(undefined),
     };
 }
 
@@ -179,7 +233,8 @@ export function removeWidget(layout, id) {
 }
 
 /**
- * Aplica cambios superficiales a un widget; `config` y `style` se fusionan.
+ * Aplica cambios superficiales a un widget; `config` y `style` se fusionan,
+ * y `variant`, `cardStyle` y `free` se validan como al leer.
  *
  * @param {Layout} layout
  * @param {string} id
@@ -192,11 +247,14 @@ export function updateWidget(layout, id, patch) {
         widgets: layout.widgets.map(widget => {
             if (widget.id !== id)
                 return widget;
+            const {free, ...rest} = {...widget, ...patch};
             return {
-                ...widget,
-                ...patch,
+                ...rest,
                 config: {...widget.config, ...(patch.config ?? {})},
                 style: normalizeStyle({...widget.style, ...(patch.style ?? {})}),
+                variant: resolveVariant(widget.type, rest.variant),
+                cardStyle: resolveCardStyle(rest.cardStyle),
+                ...freeField(normalizeFreeRect(free)),
             };
         }),
     };

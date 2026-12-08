@@ -1,6 +1,9 @@
 /**
  * Widget de noticias: une varios feeds RSS/Atom y abre cada noticia en el
  * navegador al pulsarla.
+ *
+ * Modelos: lista (fuente, antiguedad y titular), solo titulares (mas
+ * noticias en el mismo espacio) y una a una (una noticia grande que rota).
  */
 
 import Clutter from 'gi://Clutter';
@@ -8,11 +11,13 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {formatAge, mergeFeedItems, parseFeed, parseFeedList} from '../core/rssParser.js';
+import {nextIndex} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
 import {BaseWidget} from './baseWidget.js';
 
 const FEED_CACHE_SECONDS = 10 * 60;
 const RETRY_SECONDS = 5 * 60;
+const ROTATE_SECONDS = 15;
 
 export class RssWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -82,10 +87,36 @@ export class RssWidget extends BaseWidget {
      * @param {Array<import('../core/rssParser.js').FeedItem>} items
      */
     _render(items) {
+        if (this.variant === 'rotating') {
+            this._items = items;
+            this._rotateIndex = 0;
+            this._showRotating();
+            this._startRotation();
+            return;
+        }
         this._list.destroy_all_children();
         const now = Date.now();
         for (const item of items)
             this._list.add_child(this._buildItem(item, now));
+    }
+
+    /** Un unico temporizador aunque se recarguen los feeds. */
+    _startRotation() {
+        if (this._rotating)
+            return;
+        this._rotating = true;
+        this.addInterval(ROTATE_SECONDS, () => {
+            this._rotateIndex = nextIndex(this._rotateIndex, this._items.length);
+            this._showRotating();
+            return true;
+        });
+    }
+
+    _showRotating() {
+        this._list.destroy_all_children();
+        const item = this._items[this._rotateIndex];
+        if (item)
+            this._list.add_child(this._buildItem(item, Date.now()));
     }
 
     /**
@@ -95,9 +126,20 @@ export class RssWidget extends BaseWidget {
      */
     _buildItem(item, now) {
         const box = makeBox(true, {x_expand: true});
-        const meta = [item.source, item.timestamp ? formatAge(item.timestamp, now) : ''].filter(Boolean).join(' · ');
-        box.add_child(new St.Label({text: meta, style_class: 'wm-rss-meta'}));
-        const title = new St.Label({text: item.title, style_class: 'wm-rss-item-title', x_expand: true});
+        if (this.variant !== 'headlines') {
+            const meta = [item.source, item.timestamp ? formatAge(item.timestamp, now) : ''].filter(Boolean).join(' · ');
+            box.add_child(new St.Label({text: meta, style_class: 'wm-rss-meta'}));
+        }
+        const isRotating = this.variant === 'rotating';
+        const title = new St.Label({
+            text: item.title,
+            style_class: isRotating ? 'wm-rss-item-title wm-rss-featured' : 'wm-rss-item-title',
+            x_expand: true,
+        });
+        if (isRotating) {
+            // La noticia destacada ocupa varias lineas en lugar de cortarse.
+            title.clutter_text.line_wrap = true;
+        }
         title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         box.add_child(title);
 

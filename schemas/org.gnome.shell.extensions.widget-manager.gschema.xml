@@ -11,6 +11,14 @@
       <default>false</default>
       <summary>Modo edicion: permite mover, redimensionar y alinear widgets</summary>
     </key>
+    <key name="placement-mode" type="s">
+      <choices>
+        <choice value="grid"/>
+        <choice value="free"/>
+      </choices>
+      <default>'grid'</default>
+      <summary>Colocacion de los widgets: ajustada a la rejilla o libre, al pixel y con solapes</summary>
+    </key>
     <key name="show-grid" type="b">
       <default>true</default>
       <summary>Mostrar la rejilla en modo edicion</summary>

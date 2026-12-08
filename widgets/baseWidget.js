@@ -35,6 +35,9 @@ export class BaseWidget {
     constructor(context) {
         this.entry = context.entry;
         this.config = context.entry.config;
+        // Modelo de presentacion; buildContent() lo consulta para decidir
+        // que dibujar. Un cambio de modelo recrea el widget.
+        this.variant = context.entry.variant;
         this.theme = context.theme;
         this.settings = context.settings;
         this.size = context.size;

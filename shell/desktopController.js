@@ -4,6 +4,11 @@
  * Crea un actor en el grupo de fondo de la shell (encima del fondo de
  * pantalla y debajo de todas las ventanas), calcula la rejilla del monitor y
  * mantiene sincronizados los marcos con la disposicion guardada.
+ *
+ * Hay dos modos de colocacion (clave `placement-mode`): rejilla, donde los
+ * widgets ocupan celdas y no se solapan, y libre, donde cada widget guarda
+ * su rectangulo en pixeles (`entry.free`) y puede solaparse con otros. Cada
+ * widget conserva las dos posiciones, asi que cambiar de modo no pierde nada.
  */
 
 import Clutter from 'gi://Clutter';
@@ -11,8 +16,9 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {applyWidgetAction, moveWidget, resizeWidget} from '../core/layoutActions.js';
-import {clampRect, GridGeometry} from '../core/gridEngine.js';
+import {clampFreeRect, PLACEMENT_MODES, resolveFreeRect, resolvePlacementMode} from '../core/freePlacement.js';
+import {applyWidgetAction, moveWidget, resizeWidget, setFreeRect} from '../core/layoutActions.js';
+import {clampRect, GridGeometry, SIZE_PRESETS} from '../core/gridEngine.js';
 import {updateWidget} from '../core/layoutModel.js';
 import {mergeTheme, readTheme} from '../core/theme.js';
 import {getWidgetType} from '../core/widgetCatalog.js';
@@ -95,6 +101,11 @@ export class DesktopController {
         } else if (RENDER_KEYS.has(key)) {
             this._destroyAllFrames();
             this._syncFrames();
+        } else if (key === 'placement-mode') {
+            // El menu de edicion y la posicion de cada marco dependen del modo.
+            this._destroyAllFrames();
+            this._syncFrames();
+            this._applyEditMode();
         } else if (key === 'edit-mode' || key === 'show-grid') {
             this._applyEditMode();
         }
@@ -139,6 +150,16 @@ export class DesktopController {
         return monitors[index] ?? Main.layoutManager.primaryMonitor ?? null;
     }
 
+    /** @returns {'grid' | 'free'} */
+    _placementMode() {
+        return resolvePlacementMode(this._settings.get_string('placement-mode'));
+    }
+
+    /** @returns {boolean} */
+    _isFree() {
+        return this._placementMode() === PLACEMENT_MODES.FREE;
+    }
+
     /**
      * Guarda columnas y filas para que preferencias pueda colocar widgets
      * nuevos y aplicar acciones globales sin acceso a la shell.
@@ -164,7 +185,7 @@ export class DesktopController {
 
         layout.widgets.forEach(entry => {
             liveIds.add(entry.id);
-            const signature = JSON.stringify([entry.type, entry.config, entry.style]);
+            const signature = JSON.stringify([entry.type, entry.config, entry.style, entry.variant, entry.cardStyle]);
             const existing = this._frames.get(entry.id);
             if (existing && existing.signature === signature && this._sameSize(existing.frame, entry)) {
                 this._placeFrame(existing.frame, entry, true);
@@ -179,6 +200,22 @@ export class DesktopController {
             if (!liveIds.has(id))
                 this._destroyFrame(id);
         }
+        this._restackFrames(layout);
+    }
+
+    /**
+     * Apila los marcos en el orden de la lista (el ultimo, encima). En modo
+     * libre es lo que decide que widget tapa a cual; la rejilla de fondo
+     * queda siempre debajo porque es el primer hijo.
+     *
+     * @param {object} layout
+     */
+    _restackFrames(layout) {
+        for (const entry of layout.widgets) {
+            const record = this._frames.get(entry.id);
+            if (record)
+                this._layer.set_child_above_sibling(record.frame, null);
+        }
     }
 
     /**
@@ -190,8 +227,35 @@ export class DesktopController {
      * @returns {boolean}
      */
     _sameSize(frame, entry) {
-        const rect = this._visibleRect(entry);
-        return frame.cellW === rect.w && frame.cellH === rect.h;
+        const rect = this._frameRect(entry);
+        return frame.targetWidth === rect.width && frame.targetHeight === rect.height;
+    }
+
+    /**
+     * @param {object} entry
+     * @returns {{width: number, height: number}} Tamano minimo del tipo en pixeles.
+     */
+    _minPixelSize(entry) {
+        const minSize = getWidgetType(entry.type).minSize;
+        return this._geometry.spanToPixels(minSize.w, minSize.h);
+    }
+
+    /**
+     * Posicion (en coordenadas de la capa) y tamano del marco segun el modo.
+     *
+     * @param {object} entry
+     * @returns {{x: number, y: number, width: number, height: number}}
+     */
+    _frameRect(entry) {
+        if (this._isFree()) {
+            const rect = resolveFreeRect(entry, this._geometry, this._minPixelSize(entry));
+            return {...rect, x: this._geometry.originX + rect.x, y: this._geometry.originY + rect.y};
+        }
+        const cells = this._visibleRect(entry);
+        return {
+            ...this._geometry.cellToPixel(cells.col, cells.row),
+            ...this._geometry.spanToPixels(cells.w, cells.h),
+        };
     }
 
     /**
@@ -211,10 +275,10 @@ export class DesktopController {
      * @param {string} signature
      */
     _createFrame(entry, theme, signature) {
-        const rect = this._visibleRect(entry);
-        const size = this._geometry.spanToPixels(rect.w, rect.h);
+        const rect = this._frameRect(entry);
+        const size = {width: rect.width, height: rect.height};
         const widgetTheme = mergeTheme(theme, entry.style);
-        const minSize = getWidgetType(entry.type).minSize;
+        const widgetType = getWidgetType(entry.type);
 
         let widget;
         try {
@@ -237,12 +301,16 @@ export class DesktopController {
             widgetId: entry.id,
             content: widget.actor,
             theme: widgetTheme,
-            minPixelSize: this._geometry.spanToPixels(minSize.w, minSize.h),
+            minPixelSize: this._minPixelSize(entry),
             controller: this,
             onActivate: widget.activatable ? () => widget.activate() : null,
+            variants: widgetType.variants,
+            variant: entry.variant,
+            cardStyle: entry.cardStyle,
+            placementMode: this._placementMode(),
         });
-        frame.cellW = rect.w;
-        frame.cellH = rect.h;
+        frame.targetWidth = size.width;
+        frame.targetHeight = size.height;
         frame.set_size(size.width, size.height);
         this._placeFrame(frame, entry, false);
         frame.setEditMode(this._settings.get_boolean('edit-mode'));
@@ -257,9 +325,7 @@ export class DesktopController {
      * @param {boolean} animate
      */
     _placeFrame(frame, entry, animate) {
-        const rect = this._visibleRect(entry);
-        const {x, y} = this._geometry.cellToPixel(rect.col, rect.row);
-        const {width, height} = this._geometry.spanToPixels(rect.w, rect.h);
+        const {x, y, width, height} = this._frameRect(entry);
         if (!animate) {
             frame.set_position(x, y);
             return;
@@ -295,7 +361,8 @@ export class DesktopController {
 
     _applyEditMode() {
         const editMode = this._settings.get_boolean('edit-mode');
-        this._overlay.visible = editMode && this._settings.get_boolean('show-grid');
+        // En modo libre la rejilla no significa nada y solo despistaria.
+        this._overlay.visible = editMode && !this._isFree() && this._settings.get_boolean('show-grid');
         for (const {frame} of this._frames.values())
             frame.setEditMode(editMode);
     }
@@ -325,6 +392,12 @@ export class DesktopController {
      * @param {number} y
      */
     onMoveEnd(id, x, y) {
+        if (this._isFree()) {
+            const frame = this._frames.get(id)?.frame;
+            if (frame)
+                this._commitFreeRect(id, {x, y, width: frame.width, height: frame.height});
+            return;
+        }
         const cell = this._geometry.pixelToCell(x, y);
         const {cols, rows} = this._geometry;
         this._commit(layout => moveWidget(layout, id, cell, cols, rows));
@@ -336,6 +409,12 @@ export class DesktopController {
      * @param {number} height
      */
     onResizeEnd(id, width, height) {
+        if (this._isFree()) {
+            const frame = this._frames.get(id)?.frame;
+            if (frame)
+                this._commitFreeRect(id, {x: frame.x, y: frame.y, width, height});
+            return;
+        }
         const span = this._geometry.pixelsToSpan(width, height);
         const {cols, rows} = this._geometry;
         this._commit(layout => resizeWidget(layout, id, span, cols, rows));
@@ -346,7 +425,35 @@ export class DesktopController {
      * @param {object} action
      */
     onAction(id, action) {
+        // En modo libre los tamanos predefinidos se traducen a pixeles y se
+        // conserva la esquina superior izquierda.
+        if (this._isFree() && action.kind === 'size') {
+            const frame = this._frames.get(id)?.frame;
+            const preset = SIZE_PRESETS[action.preset];
+            if (frame && preset)
+                this._commitFreeRect(id, {x: frame.x, y: frame.y, ...this._geometry.spanToPixels(preset.w, preset.h)});
+            return;
+        }
         const {cols, rows} = this._geometry;
         this._commit(layout => applyWidgetAction(layout, id, action, cols, rows));
+    }
+
+    /**
+     * Guarda un rectangulo del modo libre dado en coordenadas de la capa:
+     * lo pasa a coordenadas de la zona y lo ajusta para que quepa.
+     *
+     * @param {string} id
+     * @param {{x: number, y: number, width: number, height: number}} layerRect
+     */
+    _commitFreeRect(id, layerRect) {
+        const entry = this._store.load().widgets.find(widget => widget.id === id);
+        if (!entry)
+            return;
+        const rect = clampFreeRect({
+            ...layerRect,
+            x: layerRect.x - this._geometry.originX,
+            y: layerRect.y - this._geometry.originY,
+        }, {width: this._geometry.width, height: this._geometry.height}, this._minPixelSize(entry));
+        this._commit(layout => setFreeRect(layout, id, rect));
     }
 }

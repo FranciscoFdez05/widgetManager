@@ -1,17 +1,19 @@
 /**
- * Pagina "Widgets": anadir y quitar widgets, configuracion y estilo propio
- * de cada widget, acciones globales sobre la disposicion y perfiles.
+ * Pagina "Widgets": anadir y quitar widgets, modelo, tarjeta, configuracion
+ * y estilo propio de cada widget, modo de colocacion, acciones globales
+ * sobre la disposicion y perfiles.
  */
 
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 
+import {PLACEMENT_MODES, resolvePlacementMode} from '../core/freePlacement.js';
 import {addWidgetInFreeSlot, applyGlobalAction} from '../core/layoutActions.js';
 import {removeWidget, replaceWidgets, updateWidget} from '../core/layoutModel.js';
 import {LayoutStore} from '../core/layoutStore.js';
-import {getWidgetType, WIDGET_TYPES} from '../core/widgetCatalog.js';
+import {CARD_STYLES, getWidgetType, WIDGET_TYPES} from '../core/widgetCatalog.js';
 import {ProfilesGroup} from './profilesGroup.js';
-import {group} from './rows.js';
+import {choiceRow, group} from './rows.js';
 
 const GLOBAL_ACTION_BUTTONS = [
     ['autoArrange', 'Auto-ordenar', 'Recoloca todos los widgets en filas, sin huecos'],
@@ -19,6 +21,10 @@ const GLOBAL_ACTION_BUTTONS = [
     ['alignAllRows', 'Alinear filas', 'Iguala el borde superior de los widgets que comparten fila'],
 ];
 const DEFAULT_STYLE = {cardOpacity: 0.85, cornerRadius: 18};
+const PLACEMENT_CHOICES = [
+    [PLACEMENT_MODES.GRID, 'Rejilla'],
+    [PLACEMENT_MODES.FREE, 'Libre'],
+];
 
 export class WidgetsPageController {
     /**
@@ -41,7 +47,16 @@ export class WidgetsPageController {
 
         this._refreshList();
         const handlerId = this._store.connectChanged(() => this._refreshList());
-        this.page.connect('destroy', () => this._store.disconnect(handlerId));
+        const modeHandlerId = settings.connect('changed::placement-mode', () => this._refreshList());
+        this.page.connect('destroy', () => {
+            this._store.disconnect(handlerId);
+            settings.disconnect(modeHandlerId);
+        });
+    }
+
+    /** @returns {boolean} */
+    _isFree() {
+        return resolvePlacementMode(this._settings.get_string('placement-mode')) === PLACEMENT_MODES.FREE;
     }
 
     /** @returns {{cols: number, rows: number} | null} Null si la extension no esta activa. */
@@ -94,7 +109,23 @@ export class WidgetsPageController {
 
     /** @returns {Adw.PreferencesGroup} */
     _buildActionsGroup() {
-        const actionsGroup = group('Organizar', 'Tambien puedes alinear con un widget concreto desde su menu en modo edicion.');
+        const actionsGroup = group('Organizar',
+            'En modo edicion (pagina General o su atajo) arrastra un widget para moverlo y su esquina inferior derecha para cambiar el tamano. Su menu permite cambiar el modelo y la tarjeta.');
+        actionsGroup.add(choiceRow({
+            settings: this._settings,
+            key: 'placement-mode',
+            title: 'Colocacion',
+            subtitle: 'Rejilla: los widgets encajan en celdas sin solaparse. Libre: se colocan al pixel donde los sueltes y pueden solaparse',
+            choices: PLACEMENT_CHOICES,
+            read: () => resolvePlacementMode(this._settings.get_string('placement-mode')),
+            write: value => this._settings.set_string('placement-mode', value),
+        }));
+
+        // Las acciones globales trabajan sobre celdas: en modo libre no aplican.
+        const gridRows = [];
+        const syncSensitivity = () => gridRows.forEach(row => {
+            row.sensitive = !this._isFree();
+        });
         for (const [name, title, subtitle] of GLOBAL_ACTION_BUTTONS) {
             const row = new Adw.ActionRow({title, subtitle});
             const button = new Gtk.Button({label: 'Aplicar', valign: Gtk.Align.CENTER});
@@ -106,7 +137,11 @@ export class WidgetsPageController {
             row.add_suffix(button);
             row.activatable_widget = button;
             actionsGroup.add(row);
+            gridRows.push(row);
         }
+        syncSensitivity();
+        const handlerId = this._settings.connect('changed::placement-mode', syncSensitivity);
+        actionsGroup.connect('destroy', () => this._settings.disconnect(handlerId));
         return actionsGroup;
     }
 
@@ -117,7 +152,10 @@ export class WidgetsPageController {
      */
     _refreshList() {
         const layout = this._store.load();
-        const signature = JSON.stringify(layout.widgets.map(({id, type, col, row, w, h}) => [id, type, col, row, w, h]));
+        const signature = JSON.stringify([
+            this._isFree(),
+            layout.widgets.map(({id, type, col, row, w, h, free}) => [id, type, col, row, w, h, free]),
+        ]);
         if (signature === this._structureSignature)
             return;
         this._structureSignature = signature;
@@ -132,9 +170,10 @@ export class WidgetsPageController {
      * @returns {Adw.ExpanderRow}
      */
     _buildWidgetRow(entry) {
+        const widgetType = getWidgetType(entry.type);
         const row = new Adw.ExpanderRow({
-            title: getWidgetType(entry.type).name,
-            subtitle: `Columna ${entry.col + 1}, fila ${entry.row + 1} - ${entry.w}x${entry.h} celdas`,
+            title: widgetType.name,
+            subtitle: this._positionText(entry),
         });
 
         const removeButton = new Gtk.Button({
@@ -164,12 +203,53 @@ export class WidgetsPageController {
                 : clearStyle(layout, entry.id));
         });
 
-        for (const field of getWidgetType(entry.type).configFields)
+        row.add_row(this._entryChoiceRow(entry, 'variant', 'Modelo',
+            widgetType.variants.map(({id, name}) => [id, name])));
+        row.add_row(this._entryChoiceRow(entry, 'cardStyle', 'Tarjeta', CARD_STYLES));
+
+        for (const field of widgetType.configFields)
             row.add_row(this._buildConfigRow(entry, field));
 
         row.add_row(ownStyleRow);
         row.add_row(opacityRow);
         row.add_row(radiusRow);
+        return row;
+    }
+
+    /**
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @returns {string} Posicion y tamano en el modo de colocacion actual.
+     */
+    _positionText(entry) {
+        if (this._isFree() && entry.free) {
+            const {x, y, width, height} = entry.free;
+            return `Libre: ${x}, ${y} px - ${width}x${height} px`;
+        }
+        if (this._isFree())
+            return 'Libre: donde estaba en la rejilla (muevelo para fijar su posicion)';
+        return `Columna ${entry.col + 1}, fila ${entry.row + 1} - ${entry.w}x${entry.h} celdas`;
+    }
+
+    /**
+     * Desplegable para un campo de primer nivel del widget (modelo o tarjeta).
+     *
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @param {'variant' | 'cardStyle'} key
+     * @param {string} title
+     * @param {ReadonlyArray<[string, string]>} choices - Pares [valor, etiqueta].
+     * @returns {Adw.ComboRow}
+     */
+    _entryChoiceRow(entry, key, title, choices) {
+        const row = new Adw.ComboRow({
+            title,
+            model: Gtk.StringList.new(choices.map(([, label]) => label)),
+        });
+        row.selected = Math.max(0, choices.findIndex(([value]) => value === entry[key]));
+        row.connect('notify::selected', () => {
+            const choice = choices[row.selected];
+            if (choice)
+                this._store.update(layout => updateWidget(layout, entry.id, {[key]: choice[0]}));
+        });
         return row;
     }
 

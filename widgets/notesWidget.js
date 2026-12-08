@@ -1,5 +1,6 @@
 /**
- * Widget de notas rapidas.
+ * Widget de notas rapidas con tres modelos: nota (texto tal cual), lista
+ * (cada linea como un punto) y destacada (texto grande y centrado).
  *
  * El texto se edita en un dialogo modal y no directamente sobre el
  * escritorio: los actores de la capa de fondo no reciben el foco de teclado
@@ -16,8 +17,23 @@ import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {makeBox} from '../shell/compat.js';
 import {BaseWidget} from './baseWidget.js';
 
-const EMPTY_PLACEHOLDER = 'Pulsa el lapiz para escribir';
+const EMPTY_PLACEHOLDER = 'Pulsa para escribir';
 const MAX_NOTE_LENGTH = 10000;
+const LIST_BULLET = '\u2022';
+
+/**
+ * Convierte cada linea no vacia en un punto de lista.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function toBulletList(text) {
+    return text.split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => `${LIST_BULLET} ${line}`)
+        .join('\n');
+}
 
 export class NotesWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -40,9 +56,18 @@ export class NotesWidget extends BaseWidget {
         editButton.connect('clicked', () => this._openEditor());
         header.add_child(editButton);
 
-        this._textLabel = new St.Label({style_class: 'wm-notes-text', x_expand: true, y_expand: true});
+        const isHighlight = this.variant === 'highlight';
+        this._textLabel = new St.Label({
+            style_class: isHighlight ? 'wm-notes-text wm-notes-highlight' : 'wm-notes-text',
+            x_expand: true,
+            y_expand: true,
+            x_align: isHighlight ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
+            y_align: isHighlight ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
+        });
         this._textLabel.clutter_text.line_wrap = true;
         this._textLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        if (isHighlight)
+            this._textLabel.clutter_text.line_alignment = Pango.Alignment.CENTER;
 
         const footer = new St.Label({style_class: 'wm-notes-footer'});
         this._footer = footer;
@@ -54,11 +79,22 @@ export class NotesWidget extends BaseWidget {
         return box;
     }
 
+    /** @returns {boolean} */
+    get activatable() {
+        return true;
+    }
+
+    /** Pulsar cualquier parte de la nota abre el editor, igual que el lapiz. */
+    activate() {
+        this._openEditor();
+    }
+
     /**
      * @param {string} text
      */
     _showText(text) {
-        this._textLabel.text = text || EMPTY_PLACEHOLDER;
+        const shown = this.variant === 'list' ? toBulletList(text) : text;
+        this._textLabel.text = shown || EMPTY_PLACEHOLDER;
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
         this._footer.text = `${words} palabras`;
     }

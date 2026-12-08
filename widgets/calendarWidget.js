@@ -1,5 +1,7 @@
 /**
- * Widget de calendario mensual con el dia actual resaltado.
+ * Widget de calendario con tres modelos: mes completo con el dia actual
+ * resaltado, dia destacado (numero grande con dia de la semana y mes) y
+ * semana actual en una fila.
  */
 
 import Clutter from 'gi://Clutter';
@@ -16,6 +18,8 @@ import {BaseWidget} from './baseWidget.js';
 const REFERENCE_SUNDAY = {year: 1970, month: 1, day: 4};
 const CHECK_DATE_SECONDS = 60;
 const WEEKEND_DAYS = new Set([0, 6]);
+// Proporcion entre la altura de la tarjeta y el numero del modelo "dia".
+const DAY_FONT_RATIO = 0.45;
 
 export class CalendarWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -64,6 +68,58 @@ export class CalendarWidget extends BaseWidget {
      * @param {GLib.DateTime} now
      */
     _render(now) {
+        if (this.variant === 'day')
+            this._renderDay(now);
+        else if (this.variant === 'week')
+            this._renderWeek(now);
+        else
+            this._renderMonth(now);
+    }
+
+    /**
+     * @param {GLib.DateTime} now
+     */
+    _renderDay(now) {
+        this._title.text = now.format('%A');
+        this._grid.destroy_all_children();
+        const fontSize = Math.max(24, Math.round(this.size.height * DAY_FONT_RATIO));
+        this._grid.add_child(new St.Label({
+            text: String(now.get_day_of_month()),
+            style_class: 'wm-calendar-big-day',
+            style: `font-size: ${fontSize}px;`,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this._grid.add_child(new St.Label({
+            text: now.format('%B %Y'),
+            style_class: 'wm-calendar-weekday',
+            x_align: Clutter.ActorAlign.CENTER,
+        }));
+    }
+
+    /**
+     * @param {GLib.DateTime} now
+     */
+    _renderWeek(now) {
+        const today = now.get_day_of_month();
+        const firstDay = this.settings.get_int('calendar-first-day');
+        const weeks = buildMonthMatrix(now.get_year(), now.get_month() - 1, firstDay);
+        const currentWeek = weeks.find(week => week.some(cell => cell.inMonth && cell.day === today)) ?? weeks[0];
+
+        this._title.text = now.format('%B %Y');
+        this._grid.destroy_all_children();
+        this._grid.add_child(this._buildWeekdayRow(firstDay));
+        const row = makeBox(false, {x_expand: true, y_expand: true});
+        for (const cell of currentWeek)
+            row.add_child(this._buildDayCell(cell, cell.inMonth && cell.day === today));
+        this._grid.add_child(row);
+    }
+
+    /**
+     * @param {GLib.DateTime} now
+     */
+    _renderMonth(now) {
         const year = now.get_year();
         const monthIndex = now.get_month() - 1;
         const today = now.get_day_of_month();

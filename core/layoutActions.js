@@ -29,7 +29,7 @@ export const GLOBAL_ACTIONS = Object.freeze({
  *
  * @param {import('./layoutModel.js').Layout} layout
  * @param {string} widgetId
- * @param {{kind: string, preset?: string, axis?: string, mode?: string}} action
+ * @param {{kind: string, preset?: string, axis?: string, mode?: string, value?: string}} action
  * @param {number} cols
  * @param {number} rows
  * @returns {import('./layoutModel.js').Layout} Nueva disposicion (igual si la accion no cabe).
@@ -47,6 +47,14 @@ export function applyWidgetAction(layout, widgetId, action, cols, rows) {
     case 'equalize':
         return replaceWidgets(layout,
             equalizeToAnchor(layout.widgets, widgetId, action.axis, cols, rows));
+    case 'variant':
+        return updateWidget(layout, widgetId, {variant: action.value});
+    case 'cardStyle':
+        return updateWidget(layout, widgetId, {cardStyle: action.value});
+    case 'front':
+        return moveInStack(layout, widgetId, true);
+    case 'back':
+        return moveInStack(layout, widgetId, false);
     default:
         throw new RangeError(`Accion desconocida: ${action.kind}`);
     }
@@ -140,4 +148,35 @@ export function addWidgetInFreeSlot(layout, type, cols, rows, makeId) {
     if (!slot)
         return {layout, added: false};
     return {layout: addWidget(layout, {...entry, ...slot}), added: true};
+}
+
+/**
+ * Lleva un widget al final (encima de todos) o al principio (debajo) de la
+ * lista, que es el orden de apilado. Solo se nota en modo libre, donde los
+ * widgets pueden solaparse.
+ *
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {string} widgetId
+ * @param {boolean} toFront
+ * @returns {import('./layoutModel.js').Layout}
+ */
+export function moveInStack(layout, widgetId, toFront) {
+    const widget = layout.widgets.find(candidate => candidate.id === widgetId);
+    if (!widget)
+        return layout;
+    const others = layout.widgets.filter(candidate => candidate.id !== widgetId);
+    return replaceWidgets(layout, toFront ? [...others, widget] : [widget, ...others]);
+}
+
+/**
+ * Guarda la posicion y el tamano de un widget en modo libre. El rectangulo
+ * debe venir ya ajustado a la zona (ver `clampFreeRect`).
+ *
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {string} widgetId
+ * @param {import('./layoutModel.js').FreeRect} rect
+ * @returns {import('./layoutModel.js').Layout}
+ */
+export function setFreeRect(layout, widgetId, rect) {
+    return updateWidget(layout, widgetId, {free: rect});
 }

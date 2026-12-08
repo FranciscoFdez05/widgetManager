@@ -2,6 +2,12 @@
  * Widget de sol y luna: proxima salida o puesta del sol, cuenta atras,
  * horas de salida y puesta de hoy y fase lunar. El calculo es local; solo
  * se usa la red una vez para convertir la ciudad en coordenadas.
+ *
+ * Modelos: completo, arco solar (posicion del sol en el dia) y compacto
+ * (solo el proximo evento).
+ *
+ * Pulsar la tarjeta abre la aplicacion del tiempo o, si no hay ninguna, la
+ * prevision de la ciudad en el navegador (incluye salida y puesta del sol).
  */
 
 import Clutter from 'gi://Clutter';
@@ -9,7 +15,11 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import {formatCountdown, moonPhase, nextSunEvent, sunTimes} from '../core/solar.js';
+import {buildForecastPageUrl} from '../core/weatherModel.js';
+import {dayProgress} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
+import {createDrawingArea, drawSunArc} from '../shell/drawing.js';
+import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
 const REFRESH_SECONDS = 60;
@@ -25,25 +35,67 @@ function formatLocalTime(date) {
     return GLib.DateTime.new_from_unix_local(Math.floor(date.getTime() / 1000)).format('%H:%M');
 }
 
+/**
+ * Asigna el texto solo si la etiqueta existe en el modelo actual.
+ *
+ * @param {St.Label | undefined} label
+ * @param {string} text
+ */
+function setText(label, text) {
+    if (label)
+        label.text = text;
+}
+
 export class SolarWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
         const root = makeBox(true, {style_class: 'wm-solar', x_expand: true, y_expand: true});
-        this._city = new St.Label({style_class: 'wm-solar-city', text: this.config.city || ''});
         this._eventName = new St.Label({style_class: 'wm-solar-event', style: `color: ${this.theme.accentColor};`});
-        this._eventTime = new St.Label({style_class: 'wm-solar-time', text: '--:--'});
-        this._countdown = new St.Label({style_class: 'wm-solar-detail'});
-        this._moon = new St.Label({style_class: 'wm-solar-detail'});
 
-        const footer = makeBox(false, {x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.END});
+        if (this.variant === 'compact') {
+            root.y_align = Clutter.ActorAlign.CENTER;
+            this._eventTime = new St.Label({style_class: 'wm-solar-time', text: '--:--', x_align: Clutter.ActorAlign.CENTER});
+            this._eventName.x_align = Clutter.ActorAlign.CENTER;
+            root.add_child(this._eventName);
+            root.add_child(this._eventTime);
+            return root;
+        }
+
+        this._city = new St.Label({style_class: 'wm-solar-city', text: this.config.city || ''});
+        root.add_child(this._city);
+        if (this.variant === 'arc') {
+            this._progress = null;
+            this._arc = createDrawingArea((cr, width, height) => drawSunArc(cr, width, height, {
+                progress: this._progress,
+                foreground: this.theme.foregroundColor,
+                accent: this.theme.accentColor,
+            }));
+            root.add_child(this._eventName);
+            root.add_child(this._arc);
+        } else {
+            this._eventTime = new St.Label({style_class: 'wm-solar-time', text: '--:--'});
+            this._countdown = new St.Label({style_class: 'wm-solar-detail'});
+            this._moon = new St.Label({style_class: 'wm-solar-detail'});
+            [this._eventName, this._eventTime, this._countdown, this._moon].forEach(child => root.add_child(child));
+        }
+
+        const footer = makeBox(false, {x_expand: true, y_expand: !this._arc, y_align: Clutter.ActorAlign.END});
         this._sunrise = new St.Label({style_class: 'wm-solar-footer', x_expand: true});
         this._sunset = new St.Label({style_class: 'wm-solar-footer'});
         footer.add_child(this._sunrise);
         footer.add_child(this._sunset);
-
-        [this._city, this._eventName, this._eventTime, this._countdown, this._moon, footer]
-            .forEach(child => root.add_child(child));
+        root.add_child(footer);
         return root;
+    }
+
+    /** @returns {boolean} */
+    get activatable() {
+        return true;
+    }
+
+    activate() {
+        this.services.launcher.launchApp(this.config.appId, DEFAULT_APPS.weather,
+            {fallbackUri: buildForecastPageUrl(this._place)});
     }
 
     start() {
@@ -51,7 +103,7 @@ export class SolarWidget extends BaseWidget {
             this._place = await this.services.geocoder.resolve(this.config.city, this.cancellable);
             if (this.destroyed)
                 return;
-            this._city.text = this._place.name;
+            setText(this._city, this._place.name);
             this._refresh();
             this.addInterval(REFRESH_SECONDS, () => {
                 this._refresh();
@@ -75,16 +127,22 @@ export class SolarWidget extends BaseWidget {
         const moon = moonPhase(now);
 
         if (next) {
-            this._eventName.text = next.type === 'sunrise' ? 'AMANECER' : 'ATARDECER';
-            this._eventTime.text = formatLocalTime(next.at);
-            this._countdown.text = `En ${formatCountdown(next.at - now)}`;
+            const name = next.type === 'sunrise' ? 'AMANECER' : 'ATARDECER';
+            // En el arco no hay etiqueta de hora: va junto al nombre.
+            this._eventName.text = this._arc ? `${name} ${formatLocalTime(next.at)}` : name;
+            setText(this._eventTime, formatLocalTime(next.at));
+            setText(this._countdown, `En ${formatCountdown(next.at - now)}`);
         } else {
             this._eventName.text = today.kind === 'polar-night' ? 'NOCHE POLAR' : 'SOL DE MEDIANOCHE';
-            this._eventTime.text = '--:--';
-            this._countdown.text = '';
+            setText(this._eventTime, '--:--');
+            setText(this._countdown, '');
         }
-        this._moon.text = `${moon.name} · ${Math.round(moon.illumination * 100)} %`;
-        this._sunrise.text = `Sale ${formatLocalTime(today.sunrise)}`;
-        this._sunset.text = `Se pone ${formatLocalTime(today.sunset)}`;
+        setText(this._moon, `${moon.name} · ${Math.round(moon.illumination * 100)} %`);
+        setText(this._sunrise, `Sale ${formatLocalTime(today.sunrise)}`);
+        setText(this._sunset, `Se pone ${formatLocalTime(today.sunset)}`);
+        if (this._arc) {
+            this._progress = dayProgress(now, today.sunrise, today.sunset);
+            this._arc.queue_repaint();
+        }
     }
 }

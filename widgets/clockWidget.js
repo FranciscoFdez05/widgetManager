@@ -1,48 +1,133 @@
 /**
- * Widget de reloj digital con fecha opcional.
+ * Widget de reloj con cuatro modelos: digital con fecha opcional,
+ * analogico, minimalista (hora y fecha en una linea, alineadas a la
+ * izquierda) y vertical (horas encima de minutos).
  */
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import {clockHandAngles} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
+import {createDrawingArea, drawClockFace} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
 // Proporcion entre la altura de la tarjeta y el tamano de la hora: con ella
 // el texto escala al redimensionar sin desbordar en las tarjetas bajas.
 const TIME_FONT_RATIO = 0.36;
+const STACKED_FONT_RATIO = 0.3;
+const MINIMAL_FONT_RATIO = 0.42;
 const MIN_TIME_FONT_PX = 18;
 
 export class ClockWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
+        switch (this.variant) {
+        case 'analog':
+            return this._buildAnalog();
+        case 'minimal':
+            return this._buildMinimal();
+        case 'stacked':
+            return this._buildStacked();
+        default:
+            return this._buildDigital();
+        }
+    }
+
+    /** @returns {St.BoxLayout} */
+    _buildDigital() {
+        const box = this._centeredBox('wm-clock');
+        this._timeLabel = this._label('wm-clock-time', TIME_FONT_RATIO);
+        box.add_child(this._timeLabel);
+        this._addDateLabel(box, Clutter.ActorAlign.CENTER);
+        return box;
+    }
+
+    /** @returns {St.BoxLayout} */
+    _buildAnalog() {
+        const box = makeBox(true, {style_class: 'wm-clock', x_expand: true, y_expand: true});
+        this._face = createDrawingArea((cr, width, height) => drawClockFace(cr, width, height, {
+            angles: this._angles ?? clockHandAngles(0, 0, 0),
+            foreground: this.theme.foregroundColor,
+            accent: this.theme.accentColor,
+            showSeconds: Boolean(this.config.showSeconds),
+        }));
+        box.add_child(this._face);
+        this._addDateLabel(box, Clutter.ActorAlign.CENTER);
+        return box;
+    }
+
+    /** @returns {St.BoxLayout} */
+    _buildMinimal() {
         const box = makeBox(true, {
-            style_class: 'wm-clock',
+            style_class: 'wm-clock wm-clock-minimal',
+            x_expand: true,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._timeLabel = this._label('wm-clock-time wm-clock-time-light', MINIMAL_FONT_RATIO);
+        this._timeLabel.x_align = Clutter.ActorAlign.START;
+        box.add_child(this._timeLabel);
+        this._addDateLabel(box, Clutter.ActorAlign.START);
+        return box;
+    }
+
+    /** @returns {St.BoxLayout} */
+    _buildStacked() {
+        const box = this._centeredBox('wm-clock wm-clock-stacked');
+        this._hoursLabel = this._label('wm-clock-time', STACKED_FONT_RATIO);
+        this._minutesLabel = this._label('wm-clock-time', STACKED_FONT_RATIO);
+        this._minutesLabel.style += ` color: ${this.theme.accentColor};`;
+        box.add_child(this._hoursLabel);
+        box.add_child(this._minutesLabel);
+        return box;
+    }
+
+    /**
+     * @param {string} styleClass
+     * @returns {St.BoxLayout}
+     */
+    _centeredBox(styleClass) {
+        return makeBox(true, {
+            style_class: styleClass,
             x_expand: true,
             y_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
             x_align: Clutter.ActorAlign.CENTER,
         });
+    }
 
-        const fontSize = Math.max(MIN_TIME_FONT_PX, Math.round(this.size.height * TIME_FONT_RATIO));
-        this._timeLabel = new St.Label({
-            style_class: 'wm-clock-time',
+    /**
+     * Etiqueta cuyo tamano de letra sale de la altura de la tarjeta.
+     *
+     * @param {string} styleClass
+     * @param {number} ratio
+     * @returns {St.Label}
+     */
+    _label(styleClass, ratio) {
+        const fontSize = Math.max(MIN_TIME_FONT_PX, Math.round(this.size.height * ratio));
+        return new St.Label({
+            style_class: styleClass,
             style: `font-size: ${fontSize}px;`,
             x_align: Clutter.ActorAlign.CENTER,
         });
-        box.add_child(this._timeLabel);
+    }
 
-        if (this.config.showDate) {
-            this._dateLabel = new St.Label({
-                style_class: 'wm-clock-date',
-                style: `color: ${this.theme.accentColor};`,
-                x_align: Clutter.ActorAlign.CENTER,
-            });
-            box.add_child(this._dateLabel);
-        }
-        return box;
+    /**
+     * @param {St.BoxLayout} box
+     * @param {Clutter.ActorAlign} align
+     */
+    _addDateLabel(box, align) {
+        if (!this.config.showDate)
+            return;
+        this._dateLabel = new St.Label({
+            style_class: 'wm-clock-date',
+            style: `color: ${this.theme.accentColor};`,
+            x_align: align,
+        });
+        box.add_child(this._dateLabel);
     }
 
     /** @returns {boolean} */
@@ -65,7 +150,16 @@ export class ClockWidget extends BaseWidget {
 
     _refresh() {
         const now = GLib.DateTime.new_now_local();
-        this._timeLabel.text = now.format(this._timeFormat());
+        if (this._timeLabel)
+            this._timeLabel.text = now.format(this._timeFormat());
+        if (this._hoursLabel) {
+            this._hoursLabel.text = now.format(this.settings.get_boolean('clock-24h') ? '%H' : '%I');
+            this._minutesLabel.text = now.format('%M');
+        }
+        if (this._face) {
+            this._angles = clockHandAngles(now.get_hour(), now.get_minute(), now.get_second());
+            this._face.queue_repaint();
+        }
         if (this._dateLabel)
             this._dateLabel.text = now.format('%A, %e %B');
     }

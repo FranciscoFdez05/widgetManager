@@ -1,10 +1,11 @@
 /**
  * Marco de un widget en el escritorio: tarjeta con el tema aplicado y, en
  * modo edicion, una capa que permite arrastrar, redimensionar y abrir el
- * menu de acciones (tamano, alinear, igualar, eliminar).
+ * menu de acciones (modelo, tarjeta, tamano, alinear u ordenar, eliminar).
  *
  * El marco no conoce la rejilla: informa del resultado en pixeles al
- * controlador inyectado y es este quien decide la celda final.
+ * controlador inyectado y es este quien decide la posicion final (una celda
+ * en modo rejilla o el pixel exacto en modo libre).
  */
 
 import Clutter from 'gi://Clutter';
@@ -15,24 +16,28 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {PLACEMENT_MODES} from '../core/freePlacement.js';
 import {buildCardStyle} from '../core/theme.js';
+import {CARD_STYLES} from '../core/widgetCatalog.js';
 
 /**
  * Acciones del menu de edicion. `kind` y los parametros los interpreta el
- * controlador (ver DesktopController._onAction).
+ * controlador (ver DesktopController.onAction).
  */
-const MENU_SECTIONS = Object.freeze([
-    {
-        title: 'Tamano',
-        items: [
-            ['Pequeno (2x2)', {kind: 'size', preset: 'small'}],
-            ['Mediano (4x2)', {kind: 'size', preset: 'medium'}],
-            ['Grande (4x4)', {kind: 'size', preset: 'large'}],
-            ['Ancho (6x2)', {kind: 'size', preset: 'wide'}],
-            ['Alto (2x4)', {kind: 'size', preset: 'tall'}],
-            ['Muy grande (6x4)', {kind: 'size', preset: 'xlarge'}],
-        ],
-    },
+const SIZE_SECTION = Object.freeze({
+    title: 'Tamano',
+    items: [
+        ['Pequeno (2x2)', {kind: 'size', preset: 'small'}],
+        ['Mediano (4x2)', {kind: 'size', preset: 'medium'}],
+        ['Grande (4x4)', {kind: 'size', preset: 'large'}],
+        ['Ancho (6x2)', {kind: 'size', preset: 'wide'}],
+        ['Alto (2x4)', {kind: 'size', preset: 'tall'}],
+        ['Muy grande (6x4)', {kind: 'size', preset: 'xlarge'}],
+    ],
+});
+
+/** Secciones que solo tienen sentido con la rejilla. */
+const GRID_SECTIONS = Object.freeze([
     {
         title: 'Alinear fila con este',
         items: [
@@ -49,6 +54,17 @@ const MENU_SECTIONS = Object.freeze([
             ['Centro', {kind: 'align', axis: 'column', mode: 'center'}],
             ['Derecha', {kind: 'align', axis: 'column', mode: 'end'}],
             ['Igualar anchura', {kind: 'equalize', axis: 'column'}],
+        ],
+    },
+]);
+
+/** Secciones que solo tienen sentido en modo libre, donde hay solapes. */
+const FREE_SECTIONS = Object.freeze([
+    {
+        title: 'Orden',
+        items: [
+            ['Traer al frente', {kind: 'front'}],
+            ['Enviar al fondo', {kind: 'back'}],
         ],
     },
 ]);
@@ -70,8 +86,15 @@ class WidgetFrame extends St.Widget {
      * @param {{width: number, height: number}} params.minPixelSize
      * @param {FrameController} params.controller
      * @param {(() => void) | null} [params.onActivate] - Accion al pulsar la tarjeta.
+     * @param {ReadonlyArray<{id: string, name: string}>} [params.variants] - Modelos del tipo.
+     * @param {string} [params.variant] - Modelo actual.
+     * @param {string} [params.cardStyle] - Estilo de tarjeta actual.
+     * @param {string} [params.placementMode] - `grid` o `free`.
      */
-    _init({widgetId, content, theme, minPixelSize, controller, onActivate = null}) {
+    _init({
+        widgetId, content, theme, minPixelSize, controller, onActivate = null,
+        variants = [], variant = '', cardStyle = 'card', placementMode = PLACEMENT_MODES.GRID,
+    }) {
         super._init({
             layout_manager: new Clutter.BinLayout(),
             reactive: true,
@@ -80,6 +103,10 @@ class WidgetFrame extends St.Widget {
         this.widgetId = widgetId;
         this._controller = controller;
         this._minPixelSize = minPixelSize;
+        this._variants = variants;
+        this._variant = variant;
+        this._cardStyle = cardStyle;
+        this._placementMode = placementMode;
         this._drag = null;
         this._grab = null;
         this._dragHandlerIds = [];
@@ -89,7 +116,7 @@ class WidgetFrame extends St.Widget {
 
         this._card = new St.Bin({
             style_class: 'wm-card',
-            style: buildCardStyle(theme),
+            style: buildCardStyle(theme, cardStyle),
             child: content,
             x_expand: true,
             y_expand: true,
@@ -275,14 +302,43 @@ class WidgetFrame extends St.Widget {
         this._menuManager = new PopupMenu.PopupMenuManager(this._menuButton);
         this._menuManager.addMenu(this._menu);
 
-        for (const section of MENU_SECTIONS) {
+        for (const section of this._menuSections()) {
             const subMenu = new PopupMenu.PopupSubMenuMenuItem(section.title);
-            for (const [label, action] of section.items)
-                subMenu.menu.addAction(label, () => this._dispatchAction(action));
+            for (const [label, action, selected] of section.items) {
+                const item = subMenu.menu.addAction(label, () => this._dispatchAction(action));
+                if (selected)
+                    item.setOrnament(PopupMenu.Ornament.DOT);
+            }
             this._menu.addMenuItem(subMenu);
         }
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._menu.addAction('Eliminar widget', () => this._dispatchAction({kind: 'remove'}));
+    }
+
+    /**
+     * Secciones del menu segun el widget y el modo de colocacion. El tercer
+     * elemento de cada entrada marca la opcion activa.
+     *
+     * @returns {Array<{title: string, items: Array<[string, object, boolean?]>}>}
+     */
+    _menuSections() {
+        const sections = [];
+        if (this._variants.length > 1) {
+            sections.push({
+                title: 'Modelo',
+                items: this._variants.map(({id, name}) =>
+                    [name, {kind: 'variant', value: id}, id === this._variant]),
+            });
+        }
+        sections.push({
+            title: 'Tarjeta',
+            items: CARD_STYLES.map(([value, label]) =>
+                [label, {kind: 'cardStyle', value}, value === this._cardStyle]),
+        });
+        sections.push(SIZE_SECTION);
+        const isFree = this._placementMode === PLACEMENT_MODES.FREE;
+        sections.push(...(isFree ? FREE_SECTIONS : GRID_SECTIONS));
+        return sections;
     }
 
     /**

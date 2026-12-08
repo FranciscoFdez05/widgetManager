@@ -25,13 +25,16 @@ const SAFE_URI = /^https?:\/\//i;
 export class Launcher {
     /**
      * Abre la primera aplicacion instalada de la lista. Si `preferredId`
-     * esta indicado, se intenta antes que las de por defecto.
+     * esta indicado, se intenta antes que las de por defecto. Si no hay
+     * ninguna y se da `fallbackUri`, se abre ese enlace en el navegador en
+     * lugar de avisar.
      *
      * @param {string} preferredId - Id .desktop elegido por el usuario (puede estar vacio).
      * @param {Array<string>} fallbacks
-     * @returns {boolean} True si se abrio alguna.
+     * @param {{fallbackUri?: string | null}} [options]
+     * @returns {boolean} True si se abrio alguna aplicacion o el enlace.
      */
-    launchApp(preferredId, fallbacks) {
+    launchApp(preferredId, fallbacks, {fallbackUri = null} = {}) {
         const appSystem = Shell.AppSystem.get_default();
         const candidates = [preferredId, ...fallbacks]
             .map(id => (id ?? '').trim())
@@ -45,6 +48,8 @@ export class Launcher {
                 return true;
             }
         }
+        if (fallbackUri && this.openUri(fallbackUri))
+            return true;
         Main.notify('Widget Manager', `No se encontro ninguna de estas aplicaciones: ${candidates.join(', ')}`);
         return false;
     }

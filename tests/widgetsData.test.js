@@ -8,6 +8,7 @@ import {decodeEntities, formatAge, mergeFeedItems, parseFeed, parseFeedList} fro
 import {formatCountdown, moonPhase, nextSunEvent, sunTimes} from '../core/solar.js';
 import {TtlCache} from '../core/ttlCache.js';
 import {
+    buildForecastPageUrl,
     buildForecastUrl,
     buildGeocodingUrl,
     parseForecast,
@@ -51,6 +52,20 @@ describe('tiempo', () => {
         const url = buildForecastUrl({latitude: 40.4, longitude: -3.7}, 'fahrenheit');
         assert.match(url, /latitude=40.4&longitude=-3.7/);
         assert.match(url, /temperature_unit=fahrenheit/);
+    });
+
+    it('construye la pagina de prevision redondeando las coordenadas', () => {
+        assert.equal(buildForecastPageUrl({name: 'Madrid', latitude: 40.416775, longitude: -3.70379}),
+            'https://www.yr.no/en/forecast/daily-table/40.4168,-3.7038');
+        assert.equal(buildForecastPageUrl({name: 'Origen', latitude: 0, longitude: 0}),
+            'https://www.yr.no/en/forecast/daily-table/0,0');
+    });
+
+    it('no construye la pagina de prevision sin coordenadas validas', () => {
+        assert.equal(buildForecastPageUrl(null), null);
+        assert.equal(buildForecastPageUrl(undefined), null);
+        assert.equal(buildForecastPageUrl({name: 'X', latitude: NaN, longitude: 2}), null);
+        assert.equal(buildForecastPageUrl({name: 'X', latitude: '40', longitude: 2}), null);
     });
 
     it('lee la geocodificacion o devuelve null', () => {

@@ -12,6 +12,7 @@ import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 import {MAX_DOCK_MARGIN} from '../core/dockStyles.js';
+import {DockExtension} from './dockExtension.js';
 import {DockSettings} from './dockSettings.js';
 import {choiceRow, colorRow, entryRow, group, spinRow, switchRow} from './rows.js';
 
@@ -244,6 +245,53 @@ function buildExtrasGroup(settings) {
 }
 
 /**
+ * Interruptor que activa o desactiva la extension del dock en GNOME Shell,
+ * para recuperarlo si se ha desactivado desde la aplicacion Extensiones.
+ *
+ * @param {Adw.PreferencesPage} page - Se deja de escuchar al destruirla.
+ * @returns {Adw.PreferencesGroup | null} Null si no se puede consultar GNOME Shell o no hay dock.
+ */
+function buildVisibilityGroup(page) {
+    let extension = null;
+    try {
+        extension = DockExtension.find();
+    } catch (error) {
+        console.warn(`[widget-manager] No se pudo consultar el estado del dock: ${error.message}`);
+    }
+    if (!extension)
+        return null;
+
+    const row = new Adw.SwitchRow({
+        title: 'Mostrar el dock',
+        subtitle: `Activa la extension del sistema "${extension.name}". Si esta desactivada no se ve ningun dock y los ajustes de abajo no tienen efecto`,
+        active: extension.active,
+        sensitive: extension.canChange,
+    });
+
+    // Evita reenviar a GNOME Shell el estado que acaba de llegar de el.
+    let syncing = false;
+    const showState = active => {
+        syncing = true;
+        row.active = active;
+        syncing = false;
+    };
+    row.connect('notify::active', () => {
+        if (syncing || row.active === extension.active)
+            return;
+        extension.setActive(row.active).then(accepted => {
+            if (!accepted)
+                showState(extension.active);
+        });
+    });
+    const unwatch = extension.watch(showState);
+    page.connect('destroy', unwatch);
+
+    const visibility = group('Dock');
+    visibility.add(row);
+    return visibility;
+}
+
+/**
  * @param {Gio.Settings} settings - Ajustes de la extension.
  * @returns {Adw.PreferencesPage}
  */
@@ -266,6 +314,10 @@ export function buildDockPage(settings) {
     const info = group('',
         'Estos ajustes son los del propio Ubuntu Dock: se aplican al momento y se mantienen aunque desactives Widget Manager.');
     page.add(info);
+
+    const visibility = buildVisibilityGroup(page);
+    if (visibility)
+        page.add(visibility);
 
     for (const definition of DOCK_GROUPS) {
         const rows = definition.rows.map(row => buildDockRow(dock, row)).filter(Boolean);

@@ -44,6 +44,10 @@ export class GridGeometry {
 
         this.originX = originX;
         this.originY = originY;
+        // Tamano total de la zona: lo usa el modo libre, que no depende de
+        // cuantas celdas enteras caben.
+        this.width = Math.max(0, width);
+        this.height = Math.max(0, height);
         this.cellSize = cellSize;
         this.gap = gap;
         this.pitch = cellSize + gap;
