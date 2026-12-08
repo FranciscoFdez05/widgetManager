@@ -12,6 +12,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -51,6 +52,10 @@ export class DesktopController {
         /** @type {Map<string, {frame: WidgetFrame, widget: object, signature: string}>} */
         this._frames = new Map();
         this._geometry = null;
+        // Datos de entrada de la ultima rejilla calculada: si no cambian, no
+        // hay que destruir y recrear los widgets.
+        this._geometryKey = null;
+        this._rebuildId = 0;
         this._signalIds = [];
         // Disposicion leida al empezar un arrastre: la vista previa la
         // consulta en cada movimiento y leerla de GSettings cada vez es caro.
@@ -69,8 +74,11 @@ export class DesktopController {
 
         this._connect(this._settings, 'changed', (_settings, key) => this._onSettingChanged(key));
         this._layoutHandlerId = this._store.connectChanged(() => this._syncFrames());
-        this._connect(Main.layoutManager, 'monitors-changed', () => this._rebuild());
-        this._connect(global.display, 'workareas-changed', () => this._rebuild());
+        // workareas-changed salta tambien al crear o quitar workspaces
+        // dinamicos y suele llegar en rafagas junto a monitors-changed: se
+        // agrupan en un idle y _rebuild() descarta los que no cambian nada.
+        this._connect(Main.layoutManager, 'monitors-changed', () => this._scheduleRebuild());
+        this._connect(global.display, 'workareas-changed', () => this._scheduleRebuild());
 
         this._rebuild();
     }
@@ -79,6 +87,10 @@ export class DesktopController {
         for (const [object, handlerId] of this._signalIds)
             object.disconnect(handlerId);
         this._signalIds = [];
+        if (this._rebuildId) {
+            GLib.source_remove(this._rebuildId);
+            this._rebuildId = 0;
+        }
         if (this._layoutHandlerId) {
             this._store.disconnect(this._layoutHandlerId);
             this._layoutHandlerId = 0;
@@ -89,6 +101,7 @@ export class DesktopController {
         this._overlay = null;
         this._preview = null;
         this._dragLayout = null;
+        this._geometryKey = null;
     }
 
     /**
@@ -119,7 +132,22 @@ export class DesktopController {
         }
     }
 
-    /** Recalcula la rejilla para el monitor elegido y redibuja todo. */
+    _scheduleRebuild() {
+        if (this._rebuildId)
+            return;
+        this._rebuildId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._rebuildId = 0;
+            this._rebuild();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /**
+     * Recalcula la rejilla para el monitor elegido y redibuja todo, salvo
+     * que el monitor, el area de trabajo y los ajustes de la rejilla sean
+     * los mismos: recrear los widgets sin motivo les hace perder su estado
+     * (historial de la grafica, posicion del multimedia) y parpadear.
+     */
     _rebuild() {
         const monitor = this._resolveMonitor();
         if (!monitor)
@@ -127,6 +155,17 @@ export class DesktopController {
 
         const workArea = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
         const margin = this._settings.get_int('grid-margin');
+        const geometryKey = JSON.stringify([
+            monitor.index, monitor.x, monitor.y, monitor.width, monitor.height,
+            workArea.x, workArea.y, workArea.width, workArea.height, margin,
+            this._settings.get_int('cell-size'), this._settings.get_int('cell-gap'),
+        ]);
+        if (geometryKey === this._geometryKey) {
+            // Al recrear el fondo la shell puede insertar actores encima.
+            Main.layoutManager._backgroundGroup.set_child_above_sibling(this._layer, null);
+            return;
+        }
+        this._geometryKey = geometryKey;
         this._layer.set_position(monitor.x, monitor.y);
         this._layer.set_size(monitor.width, monitor.height);
         this._overlay.set_size(monitor.width, monitor.height);
