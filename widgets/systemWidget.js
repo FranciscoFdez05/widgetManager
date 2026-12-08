@@ -6,11 +6,11 @@
  *
  * Lee /proc directamente (ficheros virtuales que se generan al instante en
  * memoria, por lo que la lectura sincrona no bloquea la shell) y el espacio
- * de disco con Gio.
+ * de disco con Gio de forma asincrona, porque la ruta puede ser un montaje
+ * de red que tarde en responder.
  */
 
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
@@ -18,12 +18,13 @@ import St from 'gi://St';
 import {cpuUsage, formatBytes, parseCpuTimes, parseMeminfo} from '../core/systemParsers.js';
 import {makeBox} from '../shell/compat.js';
 import {pushSample} from '../core/widgetGraphics.js';
+import {DiskUsageReader} from '../shell/diskUsage.js';
 import {createDrawingArea, drawGauge, drawLineChart, drawRing} from '../shell/drawing.js';
+import {isCancelledError} from '../shell/httpClient.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
 const MIN_INTERVAL_SECONDS = 1;
-const DISK_ATTRIBUTES = 'filesystem::size,filesystem::free';
 const decoder = new TextDecoder();
 const RING_LINE_RATIO = 0.12;
 const GAUGE_LINE_RATIO = 0.22;
@@ -305,17 +306,17 @@ export class SystemWidget extends BaseWidget {
     }
 
     _updateDisk() {
-        try {
-            const file = Gio.File.new_for_path(this.config.diskPath || '/');
-            const info = file.query_filesystem_info(DISK_ATTRIBUTES, null);
-            const size = info.get_attribute_uint64('filesystem::size');
-            const free = info.get_attribute_uint64('filesystem::free');
-            const used = size - free;
-            this._setRow(this._rows.disk, size > 0 ? used / size : 0,
-                `${formatBytes(used)} / ${formatBytes(size)}`);
-        } catch (error) {
-            this._showError(this._rows.disk, error);
-        }
+        this._diskReader ??= new DiskUsageReader();
+        this._diskReader.read(this.config.diskPath, this.cancellable).then(usage => {
+            if (!usage || this.destroyed)
+                return;
+            const used = usage.size - usage.free;
+            this._setRow(this._rows.disk, usage.size > 0 ? used / usage.size : 0,
+                `${formatBytes(used)} / ${formatBytes(usage.size)}`);
+        }).catch(error => {
+            if (!this.destroyed && !isCancelledError(error))
+                this._showError(this._rows.disk, error);
+        });
     }
 
     /**

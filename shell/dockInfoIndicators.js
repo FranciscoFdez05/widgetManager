@@ -6,7 +6,8 @@
  * createIndicator() los crea a partir del id guardado en los ajustes.
  *
  * Los de rendimiento leen /proc y /sys, ficheros virtuales que el kernel
- * genera en memoria: la lectura sincrona no bloquea la shell.
+ * genera en memoria: la lectura sincrona no bloquea la shell. El disco si
+ * se consulta de forma asincrona (ver shell/diskUsage.js).
  */
 
 import Clutter from 'gi://Clutter';
@@ -19,13 +20,13 @@ import {
 } from '../core/dockInfoModel.js';
 import {cpuUsage, parseCpuTimes, parseMeminfo} from '../core/systemParsers.js';
 import {buildForecastUrl, parseForecast, weatherCodeInfo} from '../core/weatherModel.js';
+import {DiskUsageReader} from './diskUsage.js';
 import {isCancelledError} from './httpClient.js';
 import {makeBox} from './compat.js';
 import {resolveSystemPlace} from './systemLocation.js';
 
 const ICON_SIZE = 16;
 const POWER_SUPPLY_DIR = '/sys/class/power_supply';
-const DISK_ATTRIBUTES = 'filesystem::size,filesystem::free';
 const WEATHER_REFRESH_SECONDS = 30 * 60;
 const WEATHER_CACHE_SECONDS = 10 * 60;
 const decoder = new TextDecoder();
@@ -140,17 +141,23 @@ class MemoryIndicator extends DockIndicator {
 class DiskIndicator extends DockIndicator {
     constructor() {
         super({iconName: 'drive-harddisk-symbolic', intervalSeconds: 60});
+        this._reader = new DiskUsageReader();
+        this._cancellable = new Gio.Cancellable();
     }
 
     update() {
-        try {
-            const info = Gio.File.new_for_path('/').query_filesystem_info(DISK_ATTRIBUTES, null);
-            const size = info.get_attribute_uint64('filesystem::size');
-            const free = info.get_attribute_uint64('filesystem::free');
-            this.setValue(formatPercent(size > 0 ? (size - free) / size : 0));
-        } catch (error) {
-            this.showError(error);
-        }
+        this._reader.read('/', this._cancellable).then(usage => {
+            if (usage && !this._cancellable.is_cancelled())
+                this.setValue(formatPercent(usage.size > 0 ? (usage.size - usage.free) / usage.size : 0));
+        }).catch(error => {
+            if (!isCancelledError(error))
+                this.showError(error);
+        });
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        super.destroy();
     }
 }
 
