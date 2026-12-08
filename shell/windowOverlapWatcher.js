@@ -81,6 +81,10 @@ export class WindowOverlapWatcher {
             !window.minimized &&
             window.showing_on_its_workspace() &&
             !IGNORED_WINDOW_TYPES.has(window.get_window_type()) &&
+            // Desktop Icons NG pinta el escritorio con una ventana NORMAL a
+            // pantalla completa que solo se distingue por saltarse la barra de
+            // tareas; sin este filtro la barra se veria siempre "tocada".
+            !window.is_skip_taskbar() &&
             isTouchingPanel(window.get_frame_rect(), panelBottom));
     }
 }
