@@ -70,20 +70,103 @@ Todo esta incluido en la extension: no hace falta instalar ArcMenu, Dash to Pane
 
 Requisitos: `gnome-shell` y `glib-compile-schemas` (paquete `libglib2.0-bin`, instalado por defecto en Ubuntu).
 
+### Paso a paso
+
+1. Comprobar la version de GNOME Shell (debe estar entre 45 y 50):
+
+   ```bash
+   gnome-shell --version
+   ```
+
+2. Instalar las dependencias (`git` para clonar; `libglib2.0-bin` y `gnome-shell-extension-prefs` normalmente ya vienen con Ubuntu):
+
+   ```bash
+   sudo apt update
+   sudo apt install git libglib2.0-bin gnome-shell-extension-prefs
+   ```
+
+3. Clonar el repositorio y entrar en la carpeta:
+
+   ```bash
+   git clone https://github.com/FranciscoFdez05/widgetManager.git
+   cd widgetManager
+   ```
+
+4. Instalar la extension para el usuario actual. El script copia los archivos a `~/.local/share/gnome-shell/extensions/widget-manager@francisco` y compila el esquema de GSettings; no necesita `sudo`:
+
+   ```bash
+   bash scripts/install.sh
+   ```
+
+5. Cerrar sesion y volver a entrar para que GNOME Shell detecte la extension. En Wayland (el valor por defecto en Ubuntu) no se puede reiniciar la shell sin cerrar sesion; en una sesion Xorg basta con `Alt+F2`, escribir `r` y pulsar Intro.
+
+6. Comprobar que GNOME la reconoce:
+
+   ```bash
+   gnome-extensions list | grep widget-manager
+   ```
+
+7. Activarla:
+
+   ```bash
+   gnome-extensions enable widget-manager@francisco
+   ```
+
+8. Comprobar que esta activa (debe mostrar `State: ACTIVE` o `State: ENABLED`, segun la version de GNOME):
+
+   ```bash
+   gnome-extensions info widget-manager@francisco
+   ```
+
+9. Abrir las preferencias para anadir widgets y configurar la barra y el dock:
+
+   ```bash
+   gnome-extensions prefs widget-manager@francisco
+   ```
+
+10. Pulsar `Super+Alt+W` para entrar en el modo edicion y colocar los widgets.
+
+### Actualizar
+
 ```bash
-git clone <url-del-repo> widgetManager
 cd widgetManager
-./scripts/install.sh            # copia a ~/.local/share/gnome-shell/extensions
-# Cerrar sesion y volver a entrar (en Wayland no se puede reiniciar la shell)
-gnome-extensions enable widget-manager@francisco
-gnome-extensions prefs widget-manager@francisco
+git pull
+bash scripts/install.sh
 ```
 
-Otros comandos:
+Despues, cerrar sesion y volver a entrar para cargar la nueva version.
+
+### Desinstalar
 
 ```bash
-./scripts/install.sh pack       # genera dist/widget-manager@francisco.shell-extension.zip
-./scripts/install.sh uninstall
+bash scripts/install.sh uninstall
+```
+
+La configuracion guardada en GSettings se conserva. Para borrarla tambien:
+
+```bash
+dconf reset -f /org/gnome/shell/extensions/widget-manager/
+```
+
+### Si no aparece o no se activa
+
+- Comprobar que las extensiones de usuario no estan desactivadas (debe devolver `false`):
+
+  ```bash
+  gsettings get org.gnome.shell disable-user-extensions
+  gsettings set org.gnome.shell disable-user-extensions false   # si devuelve true
+  ```
+
+- Ver los errores de la extension en el registro de GNOME Shell:
+
+  ```bash
+  journalctl -f -o cat /usr/bin/gnome-shell | grep widget-manager
+  ```
+
+### Empaquetar
+
+```bash
+bash scripts/install.sh pack    # genera dist/widget-manager@francisco.shell-extension.zip
 ```
 
 ## Configuracion
