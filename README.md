@@ -61,6 +61,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   - ocultacion automatica e inteligente, retardos, presion y animacion;
   - transparencia fija o dinamica (opacidad minima y maxima), color, esquinas, indicadores y retroiluminacion;
   - acciones de clic y rueda, vista previa y aislamiento por espacio de trabajo o monitor.
+  - extras que el Ubuntu Dock no trae y aplica la propia extension: separacion del borde (con el estilo "en bloque" queda un dock flotante) e icono propio para el boton de mostrar aplicaciones (nombre de icono del tema o una imagen).
   
   Solo aparecen las opciones que existen en la version instalada.
 
@@ -205,6 +206,11 @@ Los ajustes del dock se guardan en el esquema del propio dock
 (`org.gnome.shell.extensions.dash-to-dock`) y se mantienen aunque se
 desactive esta extension.
 
+La separacion del borde (`dock-margin`) y el icono del boton de
+aplicaciones (`dock-show-apps-icon`) son claves de esta extension: se
+aplican con una hoja de estilos que se genera en
+`~/.cache/widget-manager/dock.css` y desaparecen al desactivarla.
+
 ## Desarrollo
 
 Estructura:
@@ -248,7 +254,7 @@ Para anadir un widget nuevo: crear la clase en `widgets/` heredando de
 - La capa de widgets usa `Main.layoutManager._backgroundGroup`, una API privada de GNOME Shell. Es la unica capa situada entre el fondo y las ventanas, pero puede cambiar en futuras versiones.
 - Los iconos del escritorio de Ubuntu (extension *Desktop Icons NG*) se dibujan en una ventana transparente que puede quedar por encima de los widgets y capturar sus clics. Pendiente de comprobar en 26.04.
 - Si otra extension modifica la barra superior (Just Perfection, Blur my Shell), sus ajustes pueden pisarse con los de esta.
-- El Ubuntu Dock no tiene ningun ajuste para separarlo del borde de la pantalla: "en bloque" lo deja centrado y con esquinas redondeadas, pero pegado al borde.
+- El Ubuntu Dock no tiene ajustes para separarlo del borde ni para cambiar el icono del lanzador: la extension lo hace con CSS sobre los selectores internos del dock (`#dashtodockContainer`, `#dash`, `.show-apps-icon`), que podrian cambiar en futuras versiones del dock. Con el estilo "pegado al borde" la separacion deja una franja vacia. Un icono del tema elegido para el lanzador se muestra con sus colores originales, sin adaptarse al color del tema.
 - La transparencia dinamica de la barra se recalcula con los eventos de ventana (maximizar, mover, cambiar de espacio de trabajo); mientras se arrastra una ventana se actualiza al soltarla.
 - El atajo por defecto del menu es `Super+Alt+Espacio` porque `Super+Espacio` ya cambia la fuente de entrada en GNOME.
 - Servicios externos que usan los widgets (todos sin clave ni cuenta, con timeout de 15 s y cache en memoria): Open-Meteo para el tiempo y para convertir ciudades en coordenadas, los feeds RSS que configures, `github.com` para las contribuciones y las caratulas remotas de los reproductores. No se envia ningun dato personal salvo lo que tu configures (ciudad, usuario de GitHub).

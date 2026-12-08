@@ -3,13 +3,17 @@
  *
  * Solo se muestran las opciones que existen en el esquema instalado; el
  * tipo de cada fila (interruptor, numero, lista, color) se deduce del tipo
- * de la clave.
+ * de la clave. La separacion del borde y el icono del lanzador no existen en
+ * el dock: se guardan en los ajustes de la extension (shell/dockController.js).
  */
 
 import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
 
+import {MAX_DOCK_MARGIN} from '../core/dockStyles.js';
 import {DockSettings} from './dockSettings.js';
-import {choiceRow, colorRow, group, spinRow, switchRow} from './rows.js';
+import {choiceRow, colorRow, entryRow, group, spinRow, switchRow} from './rows.js';
 
 /**
  * Definicion de las filas. `range` solo se usa en claves numericas y
@@ -184,9 +188,66 @@ function buildDockRow(dock, definition) {
 }
 
 /**
+ * Boton que abre un selector de imagenes y guarda la ruta elegida.
+ *
+ * @param {Gio.Settings} settings
+ * @param {string} key - Clave de texto donde se guarda la ruta.
+ * @returns {Gtk.Button}
+ */
+function imagePickerButton(settings, key) {
+    const button = new Gtk.Button({
+        icon_name: 'document-open-symbolic',
+        tooltip_text: 'Elegir una imagen',
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
+    const filter = new Gtk.FileFilter({name: 'Imagenes'});
+    filter.add_pixbuf_formats();
+    const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
+    filters.append(filter);
+
+    button.connect('clicked', () => {
+        const dialog = new Gtk.FileDialog({title: 'Icono del boton de aplicaciones', filters});
+        dialog.open(button.get_root(), null, (_dialog, result) => {
+            try {
+                const path = dialog.open_finish(result)?.get_path();
+                if (path)
+                    settings.set_string(key, path);
+            } catch (error) {
+                // Cerrar el dialogo sin elegir nada tambien llega como error.
+                if (!error.matches?.(Gtk.DialogError, Gtk.DialogError.DISMISSED))
+                    console.warn(`[widget-manager] No se pudo elegir la imagen: ${error.message}`);
+            }
+        });
+    });
+    return button;
+}
+
+/**
+ * Opciones que el Ubuntu Dock no tiene y que aplica Widget Manager.
+ *
+ * @param {Gio.Settings} settings - Ajustes de la extension.
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildExtrasGroup(settings) {
+    const extras = group('Bloque flotante y lanzador',
+        'Los aplica Widget Manager: se pierden al desactivar la extension.');
+    extras.add(spinRow(settings, 'dock-margin', 'Separacion del borde (px)',
+        {lower: 0, upper: MAX_DOCK_MARGIN, step: 1},
+        '0 lo deja pegado. Combinalo con el estilo "En bloque" para un dock flotante'));
+
+    const iconRow = entryRow(settings, 'dock-show-apps-icon',
+        'Icono del boton de aplicaciones (nombre del tema o ruta; vacio = el del tema)');
+    iconRow.add_suffix(imagePickerButton(settings, 'dock-show-apps-icon'));
+    extras.add(iconRow);
+    return extras;
+}
+
+/**
+ * @param {Gio.Settings} settings - Ajustes de la extension.
  * @returns {Adw.PreferencesPage}
  */
-export function buildDockPage() {
+export function buildDockPage(settings) {
     const page = new Adw.PreferencesPage({title: 'Dock', icon_name: 'user-desktop-symbolic'});
 
     let dock = null;
@@ -213,6 +274,8 @@ export function buildDockPage() {
         const prefsGroup = group(definition.title);
         rows.forEach(row => prefsGroup.add(row));
         page.add(prefsGroup);
+        if (definition === DOCK_GROUPS[0])
+            page.add(buildExtrasGroup(settings));
     }
     return page;
 }

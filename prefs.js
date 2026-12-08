@@ -28,7 +28,7 @@ export default class WidgetManagerPreferences extends ExtensionPreferences {
         window.add(buildAppearancePage(settings));
         window.add(buildTopBarPage(settings));
         window.add(buildAppMenuPage(settings));
-        window.add(buildDockPage());
+        window.add(buildDockPage(settings));
         window.set_default_size(...DEFAULT_WINDOW_SIZE);
     }
 }

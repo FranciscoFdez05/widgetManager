@@ -273,5 +273,14 @@
       <default>['&lt;Super&gt;&lt;Alt&gt;space']</default>
       <summary>Atajo para abrir o cerrar el menu de aplicaciones</summary>
     </key>
+    <key name="dock-margin" type="i">
+      <range min="0" max="64"/>
+      <default>0</default>
+      <summary>Separacion del Ubuntu Dock con el borde de la pantalla (0 = pegado)</summary>
+    </key>
+    <key name="dock-show-apps-icon" type="s">
+      <default>''</default>
+      <summary>Icono del boton de mostrar aplicaciones del dock: nombre del tema o ruta a una imagen (vacio = el del tema)</summary>
+    </key>
   </schema>
 </schemalist>
