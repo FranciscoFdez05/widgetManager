@@ -114,6 +114,7 @@ export function nextSunEvent(now, latitude, longitude) {
  * @typedef {object} MoonPhase
  * @property {number} ageDays - Dias desde la ultima luna nueva.
  * @property {number} illumination - Fraccion iluminada 0..1.
+ * @property {number} cycleFraction - Parte del ciclo lunar transcurrida: 0 nueva, 0.5 llena.
  * @property {string} name
  */
 
@@ -132,7 +133,7 @@ export function moonPhase(date) {
     const angle = (ageDays / SYNODIC_MONTH_DAYS) * 2 * Math.PI;
     const illumination = (1 - Math.cos(angle)) / 2;
     const index = Math.round((ageDays / SYNODIC_MONTH_DAYS) * 8) % 8;
-    return {ageDays, illumination, name: MOON_PHASE_NAMES[index]};
+    return {ageDays, illumination, cycleFraction: ageDays / SYNODIC_MONTH_DAYS, name: MOON_PHASE_NAMES[index]};
 }
 
 /**

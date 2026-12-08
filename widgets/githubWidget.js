@@ -2,7 +2,8 @@
  * Widget de contribuciones de GitHub: total del ultimo ano, rachas y mapa
  * de calor de las ultimas semanas. Pulsar la tarjeta abre el perfil.
  *
- * Modelos: completo (cifras y mapa), solo mapa y solo cifras.
+ * Modelos: completo (cifras y mapa), solo mapa, solo cifras, racha (dias
+ * seguidos en grande) y ultima semana (un bloque por dia de los ultimos 7).
  */
 
 import Clutter from 'gi://Clutter';
@@ -20,10 +21,15 @@ const CACHE_SECONDS = 30 * 60;
 const LEVEL_ALPHA = [0.12, 0.35, 0.55, 0.78, 1];
 const CELL_GAP = 3;
 const STATS_WIDTH = 150;
+const WEEK_DAYS = 7;
+/** Modelos con su propia composicion, sin columna de cifras ni mapa. */
+const SUMMARY_VARIANTS = new Set(['streak', 'week']);
 
 export class GithubWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
+        if (SUMMARY_VARIANTS.has(this.variant))
+            return this._buildSummary();
         const root = makeBox(false, {style_class: 'wm-github', x_expand: true, y_expand: true});
         const showStats = this.variant !== 'heatmap';
         const showHeatmap = this.variant !== 'stats';
@@ -51,6 +57,32 @@ export class GithubWidget extends BaseWidget {
             stats.hide();
         if (!showHeatmap)
             this._heatmap.hide();
+        return root;
+    }
+
+    /**
+     * Racha o ultima semana. `_stats` y `_streaks` apuntan a esta columna
+     * y a su linea de detalle para que los avisos se vean igual que en el
+     * resto de modelos.
+     *
+     * @returns {St.BoxLayout}
+     */
+    _buildSummary() {
+        const root = makeBox(true, {style_class: 'wm-github wm-github-stats', x_expand: true, y_expand: true});
+        this._stats = root;
+        this._user = new St.Label({style_class: 'wm-github-user', text: `@${this.config.username || '?'}`});
+        this._streaks = new St.Label({style_class: 'wm-github-detail'});
+        root.add_child(this._user);
+        if (this.variant === 'streak') {
+            this._total = new St.Label({style_class: 'wm-github-total wm-github-streak', text: '--',
+                style: `color: ${this.theme.accentColor};`, y_expand: true, y_align: Clutter.ActorAlign.END});
+            root.add_child(this._total);
+            root.add_child(new St.Label({text: 'dias seguidos contribuyendo', style_class: 'wm-github-detail'}));
+        } else {
+            this._week = makeBox(false, {style_class: 'wm-github-week-row', x_expand: true, y_expand: true});
+            root.add_child(this._week);
+        }
+        root.add_child(this._streaks);
         return root;
     }
 
@@ -119,6 +151,10 @@ export class GithubWidget extends BaseWidget {
     _render({total, days}) {
         const today = GLib.DateTime.new_now_local().format('%F');
         const streaks = computeStreaks(days, today);
+        if (SUMMARY_VARIANTS.has(this.variant)) {
+            this._renderSummary(total, days, today, streaks);
+            return;
+        }
         this._total.text = total === null ? String(days.filter(day => day.level > 0).length) : String(total);
         this._streaks.text = `Racha ${streaks.current}d · maxima ${streaks.longest}d`;
         this._stats.visible = this.variant !== 'heatmap';
@@ -145,5 +181,48 @@ export class GithubWidget extends BaseWidget {
             }
             this._heatmap.add_child(column);
         }
+    }
+
+    /**
+     * @param {number | null} total - Contribuciones del ultimo ano, si GitHub las da.
+     * @param {Array<{date: string, level: number}>} days
+     * @param {string} today - `YYYY-MM-DD`.
+     * @param {{current: number, longest: number}} streaks
+     */
+    _renderSummary(total, days, today, streaks) {
+        const totalText = total === null ? '' : ` · ${total} en 12 meses`;
+        if (this.variant === 'streak') {
+            this._total.text = String(streaks.current);
+            this._streaks.text = `Maxima ${streaks.longest}d${totalText}`;
+            return;
+        }
+
+        const recent = days.filter(day => day.date <= today).slice(-WEEK_DAYS);
+        this._week.destroy_all_children();
+        for (const day of recent)
+            this._week.add_child(this._buildWeekDay(day));
+        const active = recent.filter(day => day.level > 0).length;
+        this._streaks.text = `${active} de ${recent.length} dias con actividad`;
+    }
+
+    /**
+     * Columna con un bloque del color del nivel y la inicial del dia.
+     *
+     * @param {{date: string, level: number}} day
+     * @returns {St.BoxLayout}
+     */
+    _buildWeekDay(day) {
+        const [year, month, dayOfMonth] = day.date.split('-').map(Number);
+        const date = GLib.DateTime.new_local(year, month, dayOfMonth, 0, 0, 0);
+        const column = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-github-week-day'});
+        column.add_child(new St.Widget({
+            style_class: 'wm-github-week-block',
+            style: `background-color: ${hexToRgba(this.theme.accentColor, LEVEL_ALPHA[day.level] ?? LEVEL_ALPHA[0])};`,
+            x_expand: true,
+            y_expand: true,
+        }));
+        column.add_child(new St.Label({text: date ? date.format('%a').slice(0, 2) : '', style_class: 'wm-github-detail',
+            x_align: Clutter.ActorAlign.CENTER}));
+        return column;
     }
 }

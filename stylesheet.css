@@ -130,6 +130,10 @@
   spacing: 0;
 }
 
+.wm-clock-words {
+  font-weight: 700;
+}
+
 /* Calendario */
 .wm-calendar-title {
   font-weight: 700;
@@ -160,6 +164,27 @@
   font-feature-settings: "tnum";
 }
 
+.wm-calendar-year-track {
+  height: 8px;
+  margin-top: 8px;
+}
+
+.wm-calendar-strip-day {
+  spacing: 10px;
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+
+.wm-calendar-strip-number {
+  min-width: 24px;
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
+
+.wm-calendar-strip-name {
+  font-size: 12px;
+}
+
 /* Notas */
 .wm-notes-title {
   font-size: 11px;
@@ -180,6 +205,18 @@
 .wm-notes-highlight {
   font-size: 20px;
   font-weight: 700;
+}
+
+/* El fondo de acento lo pone el widget; aqui solo el aire del papel. */
+.wm-notes-sticky {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #ffffff;
+}
+
+.wm-notes-heading {
+  font-size: 18px;
+  font-weight: 800;
 }
 
 .wm-notes-entry {
@@ -228,6 +265,11 @@
   font-feature-settings: "tnum";
 }
 
+.wm-system-graph-header {
+  spacing: 8px;
+  padding-bottom: 4px;
+}
+
 /* Tarjetas pulsables */
 .wm-card.wm-clickable:hover {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
@@ -253,6 +295,10 @@
 .wm-media-title {
   font-weight: 800;
   font-size: 14px;
+}
+
+.wm-media-title-big {
+  font-size: 20px;
 }
 
 .wm-media-artist {
@@ -298,6 +344,24 @@
   spacing: 10px;
 }
 
+.wm-weather-temp-light {
+  font-weight: 300;
+}
+
+.wm-weather-detail-titles {
+  padding: 0 8px;
+}
+
+.wm-weather-detail {
+  padding: 2px 0;
+}
+
+.wm-weather-detail-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+
 .wm-weather-condition,
 .wm-weather-range {
   font-size: 11px;
@@ -340,6 +404,24 @@
   opacity: 0.85;
 }
 
+.wm-solar-moon {
+  spacing: 12px;
+}
+
+.wm-solar-moon-name {
+  font-size: 20px;
+}
+
+.wm-solar-row {
+  padding: 2px 0;
+}
+
+.wm-solar-row-value {
+  font-size: 14px;
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
+
 /* Noticias */
 .wm-rss-title {
   font-size: 13px;
@@ -369,6 +451,10 @@
 .wm-rss-featured {
   font-size: 16px;
   font-weight: 700;
+}
+
+.wm-rss-age {
+  padding-left: 8px;
 }
 
 /* GitHub */
@@ -408,6 +494,23 @@
   border-radius: 2px;
 }
 
+.wm-github-streak {
+  font-size: 44px;
+}
+
+.wm-github-week-row {
+  spacing: 6px;
+  padding: 6px 0;
+}
+
+.wm-github-week-day {
+  spacing: 4px;
+}
+
+.wm-github-week-block {
+  border-radius: 6px;
+}
+
 /* Pomodoro */
 .wm-pomodoro {
   spacing: 4px;
@@ -432,6 +535,22 @@
 
 .wm-pomodoro-controls {
   spacing: 8px;
+}
+
+.wm-pomodoro-track {
+  height: 10px;
+  margin-top: 8px;
+}
+
+.wm-pomodoro-dots {
+  spacing: 8px;
+  padding-top: 6px;
+}
+
+.wm-pomodoro-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 99px;
 }
 
 /* Reloj mundial */
@@ -464,6 +583,11 @@
 
 .wm-world-time-big {
   font-size: 24px;
+}
+
+.wm-world-primary {
+  spacing: 0;
+  padding-bottom: 6px;
 }
 
 /* Menu de aplicaciones. El fondo, el texto y el radio se aplican en linea
@@ -585,4 +709,101 @@
   padding: 8px;
   border-radius: 99px;
   color: inherit;
+}
+
+/* Partes de los disenos compuestos. Las anchuras de la barra de iconos, la
+ * columna y las categorias deben coincidir con MENU_REGION_WIDTHS de
+ * core/appMenuModel.js, que las usa para calcular las columnas de rejilla. */
+.wm-app-menu-header {
+  spacing: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-user-badge {
+  spacing: 8px;
+}
+
+.wm-app-menu-avatar {
+  icon-size: 24px;
+  padding: 4px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.wm-app-menu-rail {
+  width: 44px;
+  spacing: 4px;
+  padding-right: 4px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-icon-sidebar {
+  width: 44px;
+}
+
+.wm-app-menu-column {
+  width: 180px;
+  spacing: 2px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-session-row {
+  spacing: 2px;
+}
+
+.wm-app-menu-chips {
+  spacing: 6px;
+  padding-bottom: 6px;
+}
+
+.wm-app-menu-chip {
+  padding: 4px 12px;
+  border-radius: 99px;
+  color: inherit;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.wm-app-menu-chip:hover,
+.wm-app-menu-chip:focus,
+.wm-app-menu-tab:hover,
+.wm-app-menu-tab:focus {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-chip:checked,
+.wm-app-menu-tab:checked,
+.wm-app-menu-icon-button:checked {
+  background-color: rgba(255, 255, 255, 0.16);
+  font-weight: 700;
+}
+
+.wm-app-menu-browse {
+  spacing: 4px;
+}
+
+.wm-app-menu-toggle-bar {
+  spacing: 2px;
+}
+
+.wm-app-menu-tabs {
+  spacing: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-tab {
+  padding: 6px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 11px;
+}
+
+.wm-app-menu-tab-box {
+  spacing: 2px;
+}
+
+.wm-app-menu-runner {
+  padding: 2px;
 }

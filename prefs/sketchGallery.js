@@ -53,10 +53,13 @@ export class SketchGallery {
      * @param {(id: string) => void} params.onChoose - Al elegir o pulsar una tarjeta.
      * @param {{settings: Gio.Settings, keys: Array<string>}} [params.watch] - Claves de
      *     color que obligan a redibujar.
+     * @param {boolean} [params.allowNone] - Permite que no haya ninguna
+     *     marcada, para repartir una misma eleccion entre varias galerias.
      */
-    constructor({items, getPalette, tileSize, maxPerLine = 4, selected, onChoose, watch}) {
+    constructor({items, getPalette, tileSize, maxPerLine = 4, selected, onChoose, watch, allowNone = false}) {
         installCss();
         this._selectable = selected !== undefined;
+        this._allowNone = allowNone;
         this._buttons = new Map();
         this._views = [];
 
@@ -102,9 +105,16 @@ export class SketchGallery {
      * Marca una tarjeta sin avisar a `onChoose` (para reflejar cambios
      * hechos desde fuera de la galeria).
      *
-     * @param {string} id - Si no existe se marca la primera.
+     * @param {string} id - Si no existe se marca la primera, o ninguna con `allowNone`.
      */
     select(id) {
+        if (this._allowNone && !this._buttons.has(id)) {
+            this._current = null;
+            this._buttons.forEach(button => {
+                button.active = false;
+            });
+            return;
+        }
         const target = this._buttons.has(id) ? id : this._buttons.keys().next().value;
         if (target === undefined)
             return;

@@ -1,16 +1,18 @@
 /**
- * Widget de reloj con cuatro modelos: digital con fecha opcional,
+ * Widget de reloj con seis modelos: digital con fecha opcional,
  * analogico, minimalista (hora y fecha en una linea, alineadas a la
- * izquierda) y vertical (horas encima de minutos).
+ * izquierda), vertical (horas encima de minutos), binario (digitos BCD en
+ * puntos) y en palabras (la hora como se dice, redondeada a cinco minutos).
  */
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {clockHandAngles} from '../core/widgetGraphics.js';
+import {timeInWords} from '../core/clockWords.js';
+import {binaryClockColumns, clockHandAngles} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
-import {createDrawingArea, drawClockFace} from '../shell/drawing.js';
+import {createDrawingArea, drawBinaryClock, drawClockFace} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
@@ -19,6 +21,7 @@ import {BaseWidget} from './baseWidget.js';
 const TIME_FONT_RATIO = 0.36;
 const STACKED_FONT_RATIO = 0.3;
 const MINIMAL_FONT_RATIO = 0.42;
+const WORDS_FONT_RATIO = 0.2;
 const MIN_TIME_FONT_PX = 18;
 
 export class ClockWidget extends BaseWidget {
@@ -31,6 +34,10 @@ export class ClockWidget extends BaseWidget {
             return this._buildMinimal();
         case 'stacked':
             return this._buildStacked();
+        case 'binary':
+            return this._buildBinary();
+        case 'words':
+            return this._buildWords();
         default:
             return this._buildDigital();
         }
@@ -82,6 +89,35 @@ export class ClockWidget extends BaseWidget {
         this._minutesLabel.style += ` color: ${this.theme.accentColor};`;
         box.add_child(this._hoursLabel);
         box.add_child(this._minutesLabel);
+        return box;
+    }
+
+    /** @returns {St.BoxLayout} Puntos BCD de horas, minutos y segundos. */
+    _buildBinary() {
+        const box = makeBox(true, {style_class: 'wm-clock', x_expand: true, y_expand: true});
+        this._binary = createDrawingArea((cr, width, height) => drawBinaryClock(cr, width, height, {
+            columns: this._bits ?? binaryClockColumns(0, 0, 0),
+            foreground: this.theme.foregroundColor,
+            accent: this.theme.accentColor,
+        }));
+        box.add_child(this._binary);
+        this._addDateLabel(box, Clutter.ActorAlign.CENTER);
+        return box;
+    }
+
+    /** @returns {St.BoxLayout} Frase alineada a la izquierda que puede ocupar varias lineas. */
+    _buildWords() {
+        const box = makeBox(true, {
+            style_class: 'wm-clock wm-clock-minimal',
+            x_expand: true,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._wordsLabel = this._label('wm-clock-words', WORDS_FONT_RATIO);
+        this._wordsLabel.x_align = Clutter.ActorAlign.START;
+        this._wordsLabel.clutter_text.line_wrap = true;
+        box.add_child(this._wordsLabel);
+        this._addDateLabel(box, Clutter.ActorAlign.START);
         return box;
     }
 
@@ -160,6 +196,12 @@ export class ClockWidget extends BaseWidget {
             this._angles = clockHandAngles(now.get_hour(), now.get_minute(), now.get_second());
             this._face.queue_repaint();
         }
+        if (this._binary) {
+            this._bits = binaryClockColumns(now.get_hour(), now.get_minute(), now.get_second());
+            this._binary.queue_repaint();
+        }
+        if (this._wordsLabel)
+            this._wordsLabel.text = timeInWords(now.get_hour(), now.get_minute());
         if (this._dateLabel)
             this._dateLabel.text = now.format('%A, %e %B');
     }

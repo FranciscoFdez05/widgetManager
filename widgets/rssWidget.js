@@ -3,7 +3,9 @@
  * navegador al pulsarla.
  *
  * Modelos: lista (fuente, antiguedad y titular), solo titulares (mas
- * noticias en el mismo espacio) y una a una (una noticia grande que rota).
+ * noticias en el mismo espacio), una a una (una noticia grande que rota),
+ * compacto (titular y antiguedad en una sola linea) y destacada (la
+ * noticia mas reciente en grande y el resto como titulares).
  */
 
 import Clutter from 'gi://Clutter';
@@ -18,6 +20,21 @@ import {BaseWidget} from './baseWidget.js';
 const FEED_CACHE_SECONDS = 10 * 60;
 const RETRY_SECONDS = 5 * 60;
 const ROTATE_SECONDS = 15;
+
+/**
+ * Presentacion de una noticia. `featured` es la noticia grande del modelo
+ * "una a una" y la primera del modelo "destacada".
+ *
+ * @typedef {'list' | 'headline' | 'featured' | 'compact'} ItemKind
+ */
+
+/** Presentacion de las noticias de cada modelo (la primera, en "destacada"). */
+const ITEM_KIND_BY_VARIANT = Object.freeze({
+    headlines: 'headline',
+    rotating: 'featured',
+    compact: 'compact',
+    featured: 'headline',
+});
 
 export class RssWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -96,8 +113,10 @@ export class RssWidget extends BaseWidget {
         }
         this._list.destroy_all_children();
         const now = Date.now();
-        for (const item of items)
-            this._list.add_child(this._buildItem(item, now));
+        items.forEach((item, index) => {
+            const kind = this.variant === 'featured' && index === 0 ? 'featured' : this._itemKind();
+            this._list.add_child(this._buildItem(item, now, kind));
+        });
     }
 
     /** Un unico temporizador aunque se recarguen los feeds. */
@@ -116,32 +135,43 @@ export class RssWidget extends BaseWidget {
         this._list.destroy_all_children();
         const item = this._items[this._rotateIndex];
         if (item)
-            this._list.add_child(this._buildItem(item, Date.now()));
+            this._list.add_child(this._buildItem(item, Date.now(), 'featured'));
+    }
+
+    /** @returns {ItemKind} */
+    _itemKind() {
+        return ITEM_KIND_BY_VARIANT[this.variant] ?? 'list';
     }
 
     /**
      * @param {import('../core/rssParser.js').FeedItem} item
      * @param {number} now
+     * @param {ItemKind} kind
      * @returns {St.Button}
      */
-    _buildItem(item, now) {
-        const box = makeBox(true, {x_expand: true});
-        if (this.variant !== 'headlines') {
+    _buildItem(item, now, kind) {
+        const isCompact = kind === 'compact';
+        const box = makeBox(!isCompact, {x_expand: true});
+        if (kind === 'list' || kind === 'featured') {
             const meta = [item.source, item.timestamp ? formatAge(item.timestamp, now) : ''].filter(Boolean).join(' · ');
             box.add_child(new St.Label({text: meta, style_class: 'wm-rss-meta'}));
         }
-        const isRotating = this.variant === 'rotating';
+        const isFeatured = kind === 'featured';
         const title = new St.Label({
             text: item.title,
-            style_class: isRotating ? 'wm-rss-item-title wm-rss-featured' : 'wm-rss-item-title',
+            style_class: isFeatured ? 'wm-rss-item-title wm-rss-featured' : 'wm-rss-item-title',
             x_expand: true,
         });
-        if (isRotating) {
+        if (isFeatured) {
             // La noticia destacada ocupa varias lineas en lugar de cortarse.
             title.clutter_text.line_wrap = true;
         }
         title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         box.add_child(title);
+        if (isCompact && item.timestamp) {
+            box.add_child(new St.Label({text: formatAge(item.timestamp, now), style_class: 'wm-rss-meta wm-rss-age',
+                y_align: Clutter.ActorAlign.CENTER}));
+        }
 
         const button = new St.Button({
             style_class: 'wm-rss-item',

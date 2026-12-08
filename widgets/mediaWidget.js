@@ -4,7 +4,9 @@
  * reanudar y cambiar de pista. Pulsar la tarjeta trae el reproductor al frente.
  *
  * Modelos: completo (caratula a la izquierda), compacto (sin caratula, una
- * sola fila) y caratula (caratula grande arriba y controles debajo).
+ * sola fila), caratula (caratula grande arriba y controles debajo), solo
+ * controles (botones grandes con el titulo encima) y solo texto (titulo,
+ * artista y album, sin botones: pulsar la tarjeta trae el reproductor).
  */
 
 import Clutter from 'gi://Clutter';
@@ -22,15 +24,22 @@ const POSITION_POLL_SECONDS = 1;
 const ART_RATIO = 0.78; // Proporcion de la altura de la tarjeta que ocupa la caratula.
 const COVER_ART_RATIO = 0.5; // En el modelo caratula, proporcion de la altura.
 const FALLBACK_ART_ICON = 'audio-x-generic-symbolic';
+const BIG_CONTROL_ICON_SIZE = 32;
+/** Modelos sin caratula. */
+const NO_ART_VARIANTS = new Set(['compact', 'controls', 'text']);
+/** Modelos con el contenido centrado en columna. */
+const CENTERED_VARIANTS = new Set(['cover', 'controls']);
 
 export class MediaWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
         const isCompact = this.variant === 'compact';
         const isCover = this.variant === 'cover';
+        const isText = this.variant === 'text';
+        const isCentered = CENTERED_VARIANTS.has(this.variant);
         const root = makeBox(isCover, {style_class: 'wm-media', x_expand: true, y_expand: true});
 
-        if (!isCompact) {
+        if (!NO_ART_VARIANTS.has(this.variant)) {
             const artRatio = isCover ? COVER_ART_RATIO : ART_RATIO;
             this._art = new St.Icon({
                 style_class: 'wm-media-art',
@@ -46,20 +55,32 @@ export class MediaWidget extends BaseWidget {
         this._title = this._ellipsizedLabel('wm-media-title');
         this._artist = this._ellipsizedLabel('wm-media-artist');
         this._artist.style = `color: ${this.theme.accentColor};`;
-        if (isCover) {
+        if (isCentered) {
             this._title.clutter_text.line_alignment = Pango.Alignment.CENTER;
             this._artist.clutter_text.line_alignment = Pango.Alignment.CENTER;
         }
+        if (isText)
+            this._title.add_style_class_name('wm-media-title-big');
         info.add_child(this._title);
         info.add_child(this._artist);
+        if (isText) {
+            this._album = this._ellipsizedLabel('wm-media-time');
+            info.add_child(this._album);
+        }
+
+        root.add_child(info);
+        if (isText)
+            return root;
 
         this._controls = makeBox(false, {style_class: 'wm-media-controls', x_align: Clutter.ActorAlign.CENTER});
         this._previousButton = this._controlButton('media-skip-backward-symbolic', 'Anterior', 'Previous');
         this._playButton = this._controlButton('media-playback-start-symbolic', 'Reproducir o pausar', 'PlayPause');
         this._nextButton = this._controlButton('media-skip-forward-symbolic', 'Siguiente', 'Next');
-
-        root.add_child(info);
-        if (isCompact) {
+        if (this.variant === 'controls') {
+            for (const button of [this._previousButton, this._playButton, this._nextButton])
+                button.child.icon_size = BIG_CONTROL_ICON_SIZE;
+            info.add_child(this._controls);
+        } else if (isCompact) {
             // En una sola fila los controles van a la derecha del titulo.
             this._controls.y_align = Clutter.ActorAlign.CENTER;
             root.add_child(this._controls);
@@ -162,6 +183,23 @@ export class MediaWidget extends BaseWidget {
         this._state = state;
         this._title.text = state.track.title || state.identity;
         this._artist.text = state.track.artist || state.identity;
+        if (this._album)
+            this._album.text = state.track.album;
+        this._updateControls(state);
+        if (this._duration)
+            this._duration.text = state.track.lengthUs ? formatTrackTime(state.track.lengthUs) : '';
+        this._loadArt(state.track.artUrl);
+        this._updatePosition();
+    }
+
+    /**
+     * El modelo "solo texto" no tiene botones.
+     *
+     * @param {object} state - Estado MPRIS del reproductor elegido.
+     */
+    _updateControls(state) {
+        if (!this._controls)
+            return;
         this._controls.show();
         this._previousButton.reactive = state.canPrevious;
         this._nextButton.reactive = state.canNext;
@@ -169,17 +207,15 @@ export class MediaWidget extends BaseWidget {
         this._playButton.child.icon_name = state.status === 'Playing'
             ? 'media-playback-pause-symbolic'
             : 'media-playback-start-symbolic';
-        if (this._duration)
-            this._duration.text = state.track.lengthUs ? formatTrackTime(state.track.lengthUs) : '';
-        this._loadArt(state.track.artUrl);
-        this._updatePosition();
     }
 
     _showIdle() {
         this._state = null;
         this._title.text = 'Sin reproduccion';
         this._artist.text = 'Abre un reproductor de musica';
-        this._controls.hide();
+        if (this._album)
+            this._album.text = '';
+        this._controls?.hide();
         this._setProgress(0, 0);
         this._loadArt('');
     }

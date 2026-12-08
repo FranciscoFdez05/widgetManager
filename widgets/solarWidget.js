@@ -3,8 +3,9 @@
  * horas de salida y puesta de hoy y fase lunar. El calculo es local; solo
  * se usa la red una vez para convertir la ciudad en coordenadas.
  *
- * Modelos: completo, arco solar (posicion del sol en el dia) y compacto
- * (solo el proximo evento).
+ * Modelos: completo, arco solar (posicion del sol en el dia), compacto
+ * (solo el proximo evento), luna (fase lunar dibujada) y horario (salida,
+ * puesta y duracion del dia en filas).
  *
  * Pulsar la tarjeta abre la aplicacion del tiempo o, si no hay ninguna, la
  * prevision de la ciudad en el navegador (incluye salida y puesta del sol).
@@ -18,7 +19,7 @@ import {formatCountdown, moonPhase, nextSunEvent, sunTimes} from '../core/solar.
 import {buildForecastPageUrl} from '../core/weatherModel.js';
 import {dayProgress} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
-import {createDrawingArea, drawSunArc} from '../shell/drawing.js';
+import {createDrawingArea, drawMoon, drawSunArc} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
@@ -62,7 +63,11 @@ export class SolarWidget extends BaseWidget {
         }
 
         this._city = new St.Label({style_class: 'wm-solar-city', text: this.config.city || ''});
+        if (this.variant === 'moon')
+            return this._buildMoon(root);
         root.add_child(this._city);
+        if (this.variant === 'times')
+            return this._buildTimes(root);
         if (this.variant === 'arc') {
             this._progress = null;
             this._arc = createDrawingArea((cr, width, height) => drawSunArc(cr, width, height, {
@@ -85,6 +90,51 @@ export class SolarWidget extends BaseWidget {
         footer.add_child(this._sunrise);
         footer.add_child(this._sunset);
         root.add_child(footer);
+        return root;
+    }
+
+    /**
+     * @param {St.BoxLayout} root - Vacia.
+     * @returns {St.BoxLayout} Luna dibujada a la izquierda y fase, iluminacion y ciudad a la derecha.
+     */
+    _buildMoon(root) {
+        const row = makeBox(false, {style_class: 'wm-solar-moon', x_expand: true, y_expand: true});
+        this._cycleFraction = 0;
+        this._moonArt = createDrawingArea((cr, width, height) => drawMoon(cr, width, height, {
+            cycleFraction: this._cycleFraction,
+            lightColor: this.theme.foregroundColor,
+            shadowColor: this.theme.foregroundColor,
+        }));
+        const info = makeBox(true, {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        this._moonName = new St.Label({style_class: 'wm-solar-time wm-solar-moon-name'});
+        this._moon = new St.Label({style_class: 'wm-solar-detail'});
+        [this._moonName, this._moon, this._city, this._eventName].forEach(child => info.add_child(child));
+        row.add_child(this._moonArt);
+        row.add_child(info);
+        root.add_child(row);
+        return root;
+    }
+
+    /**
+     * @param {St.BoxLayout} root - Ya contiene la ciudad.
+     * @returns {St.BoxLayout} Una fila por dato y el proximo evento debajo.
+     */
+    _buildTimes(root) {
+        const rows = makeBox(true, {x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        const addRow = title => {
+            const row = makeBox(false, {x_expand: true, style_class: 'wm-solar-row'});
+            row.add_child(new St.Label({text: title, style_class: 'wm-solar-detail', x_expand: true}));
+            const value = new St.Label({text: '--:--', style_class: 'wm-solar-row-value'});
+            row.add_child(value);
+            rows.add_child(row);
+            return value;
+        };
+        this._sunriseValue = addRow('Amanecer');
+        this._sunsetValue = addRow('Atardecer');
+        this._dayLength = addRow('Duracion del dia');
+        this._dayLength.style = `color: ${this.theme.accentColor};`;
+        root.add_child(rows);
+        root.add_child(this._eventName);
         return root;
     }
 
@@ -129,7 +179,7 @@ export class SolarWidget extends BaseWidget {
         if (next) {
             const name = next.type === 'sunrise' ? 'AMANECER' : 'ATARDECER';
             // En el arco no hay etiqueta de hora: va junto al nombre.
-            this._eventName.text = this._arc ? `${name} ${formatLocalTime(next.at)}` : name;
+            this._eventName.text = this._eventText(name, next.at, now);
             setText(this._eventTime, formatLocalTime(next.at));
             setText(this._countdown, `En ${formatCountdown(next.at - now)}`);
         } else {
@@ -137,12 +187,40 @@ export class SolarWidget extends BaseWidget {
             setText(this._eventTime, '--:--');
             setText(this._countdown, '');
         }
-        setText(this._moon, `${moon.name} · ${Math.round(moon.illumination * 100)} %`);
+        if (this._moonArt) {
+            this._moonName.text = moon.name;
+            this._moon.text = `${Math.round(moon.illumination * 100)} % iluminada`;
+            this._cycleFraction = moon.cycleFraction;
+            this._moonArt.queue_repaint();
+        } else {
+            setText(this._moon, `${moon.name} · ${Math.round(moon.illumination * 100)} %`);
+        }
+        setText(this._sunriseValue, formatLocalTime(today.sunrise));
+        setText(this._sunsetValue, formatLocalTime(today.sunset));
+        setText(this._dayLength, today.sunrise && today.sunset ? formatCountdown(today.sunset - today.sunrise) : '--');
         setText(this._sunrise, `Sale ${formatLocalTime(today.sunrise)}`);
         setText(this._sunset, `Se pone ${formatLocalTime(today.sunset)}`);
         if (this._arc) {
             this._progress = dayProgress(now, today.sunrise, today.sunset);
             this._arc.queue_repaint();
         }
+    }
+
+    /**
+     * Texto del proximo evento segun el modelo: en el arco y la luna no hay
+     * etiqueta de hora aparte, asi que va junto al nombre; en el horario las
+     * horas ya estan en las filas y se muestra la cuenta atras.
+     *
+     * @param {string} name - AMANECER o ATARDECER.
+     * @param {Date} at
+     * @param {Date} now
+     * @returns {string}
+     */
+    _eventText(name, at, now) {
+        if (this._arc || this._moonArt)
+            return `${name} ${formatLocalTime(at)}`;
+        if (this._dayLength)
+            return `${name} en ${formatCountdown(at - now)}`;
+        return name;
     }
 }

@@ -36,21 +36,21 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   | Reloj mundial | Hora en varias zonas horarias con indicador de dia +1/-1 | Abre GNOME Relojes |
 
   Cada widget se configura en Preferencias > Widgets (ciudad, feeds, usuario, zonas, duraciones, aplicacion a abrir...).
-- **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets, donde cada modelo aparece como un boceto con los colores del tema. La seccion "Anadir widget" es tambien una galeria de bocetos: se pulsa el widget para anadirlo:
+- **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets, donde cada modelo aparece como un boceto con los colores del tema. Para anadir un widget se abre el desplegable "Anadir widget" (cerrado por defecto), se pulsa el tipo y despues el modelo con el que se quiere anadir; el boton de volver regresa a la lista de tipos:
 
   | Widget | Modelos |
   |---|---|
-  | Reloj | Digital, analogico, minimalista, vertical (horas sobre minutos) |
-  | Calendario | Mes, dia destacado, semana |
-  | Notas rapidas | Nota, lista (cada linea como un punto), destacada (texto grande) |
-  | Monitor del sistema | Barras, anillos, compacto (solo porcentajes) |
-  | Multimedia | Completo, compacto (una fila sin caratula), caratula grande |
-  | Tiempo | Completo, compacto (icono y temperatura), prevision por horas |
-  | Sol y luna | Completo, arco solar, compacto |
-  | Noticias (RSS) | Lista, solo titulares, una a una (rota cada 15 s) |
-  | Contribuciones GitHub | Completo, solo mapa, solo cifras |
-  | Pomodoro | Completo, anillo de progreso, minimalista |
-  | Reloj mundial | Lista, columnas, relojes analogicos |
+  | Reloj | Digital, analogico, minimalista, vertical (horas sobre minutos), binario (digitos en puntos), en palabras ("Son las tres y cuarto") |
+  | Calendario | Mes, dia destacado, semana, progreso del ano (dia del ano, semana y barra), proximos dias |
+  | Notas rapidas | Nota, lista (cada linea como un punto), destacada (texto grande), posit (fondo de acento), con titular (la primera linea en grande) |
+  | Monitor del sistema | Barras, anillos, compacto (solo porcentajes), grafica (historial de CPU y RAM), medidores semicirculares |
+  | Multimedia | Completo, compacto (una fila sin caratula), caratula grande, solo controles, solo texto (titulo, artista y album) |
+  | Tiempo | Completo, compacto (icono y temperatura), prevision por horas, detallado (sensacion termica, humedad y viento), minimalista |
+  | Sol y luna | Completo, arco solar, compacto, luna (fase dibujada), horario (salida, puesta y duracion del dia) |
+  | Noticias (RSS) | Lista, solo titulares, una a una (rota cada 15 s), compacto (titular y antiguedad en una linea), destacada (la ultima en grande) |
+  | Contribuciones GitHub | Completo, solo mapa, solo cifras, racha (dias seguidos), ultima semana |
+  | Pomodoro | Completo, anillo de progreso, minimalista, barra de progreso, sesiones (un punto por sesion del ciclo) |
+  | Reloj mundial | Lista, columnas, relojes analogicos, principal (la primera zona en grande), dia y noche (icono de sol o luna; de 7:00 a 20:00 es de dia) |
 
 - **Tarjeta** por widget: normal (con fondo), transparente (sin fondo, el texto lleva sombra) o contorno (solo borde).
 - **Colocacion** (Preferencias > Widgets > Organizar):
@@ -70,14 +70,41 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
 - **Barra superior**:
   - estilo pegada arriba o en bloque flotante (separacion con los bordes, radio, borde y sombra) y altura;
   - color y opacidad, con transparencia dinamica opcional: otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar);
+  - islas: fondo propio (pildora) para cada elemento por separado, con color, opacidad y radio comunes; con la barra al 0 % de opacidad, unos elementos quedan en pildoras y otros sin fondo;
   - vista previa en vivo en las preferencias, con un boton que simula una ventana maximizada para ver la transparencia dinamica;
   - que mostrar: Actividades, reloj (posicion, dia de la semana, fecha y segundos), ajustes rapidos, distribucion de teclado, menu de accesibilidad y menu de aplicaciones.
     El formato del reloj edita las claves del sistema `clock-show-weekday`, `clock-show-date` y `clock-show-seconds` de `org.gnome.desktop.interface`, por lo que afecta a toda la sesion.
-- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con tres disenos, que en Preferencias > Menu se eligen pulsando su boceto (pintado con los colores del menu):
-  - clasico: categorias a la izquierda y aplicaciones a la derecha;
-  - rejilla: favoritos anclados, mas usadas y lista completa;
-  - compacto: una sola lista.
-  
+- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con 24 disenos, que en Preferencias > Menu se eligen pulsando su boceto (pintado con los colores del menu). Estan agrupados como en ArcMenu; la ultima columna indica el diseno de ArcMenu en el que se inspira cada uno:
+
+  | Grupo | Diseno (`appmenu-layout`) | Que muestra | Equivale en ArcMenu |
+  | --- | --- | --- | --- |
+  | Tradicionales | `classic` | Categorias a la izquierda y aplicaciones a la derecha | Brisk |
+  | | `sidebar-places` | Categorias, aplicaciones y columna con usuario, lugares y accesos | ArcMenu |
+  | | `categories-right` | Aplicaciones a la izquierda y categorias a la derecha | Budgie |
+  | | `categories-hover` | Categorias que se eligen al pasar el raton, sin buscador ni pie | GNOME Menu |
+  | | `rail-categories` | Barra de iconos con favoritos y sesion, categorias y aplicaciones | Mint |
+  | | `header-categories` | Cabecera con usuario, accesos y sesion; categorias a la derecha | Whisker |
+  | Modernos | `grid` | Ancladas en rejilla, mas usadas y lista completa | 11 |
+  | | `pinned-list` | Como la rejilla, con cabecera de usuario | a.z. |
+  | | `header-grid` | Cabecera de usuario y sesion, categorias y rejilla | Enterprise |
+  | | `rail-grid` | Barra de iconos (usuario, lugares, accesos, sesion) y ancladas | Insider |
+  | | `tabs` | Pestanas abajo: favoritos, aplicaciones por categoria y lugares | Plasma |
+  | | `folders` | Rejilla con las carpetas de la cuadricula de aplicaciones de GNOME | Pop |
+  | | `two-column` | Ancladas en lista y columna con usuario, lugares y sesion; buscador abajo | Redmond |
+  | | `sleek` | Cabecera de usuario, lista completa y lugares al lado | Sleek |
+  | | `icon-categories` | Categorias solo con icono y lista | tognee |
+  | | `dash` | Filtro de categorias arriba y rejilla | Unity |
+  | | `rail-list-tiles` | Barra de iconos, lista completa y mosaico de ancladas | Windows |
+  | | `zest` | Ancladas y mas usadas con el buscador abajo | Zest |
+  | Tactiles | `centered-grid` | Rejilla de todas las aplicaciones con iconos un 50 % mayores | Chromebook |
+  | | `paged-grid` | Rejilla con botones para pasar a categorias | Elementary |
+  | Lanzadores | `overview` | Sin menu: el boton abre la cuadricula de aplicaciones de GNOME | GNOME Overview |
+  | | `runner` | Solo un buscador, que se abre en el centro de la barra | Runner |
+  | Alternativos | `raven` | Panel a toda la altura de la pantalla con barra de iconos | Raven |
+  | | `compact` | Una sola lista con favoritos, mas usadas y todas | (propio) |
+
+  Las rejillas usan como maximo las columnas configuradas y menos si no caben junto a las barras laterales. Los lugares son las carpetas del usuario (personal, Documentos, Descargas, Imagenes, Musica y Videos) que existen en el sistema.
+
   Incluye buscador (sin distinguir tildes), accesos a Archivos, Ajustes y Terminal, y botones para bloquear, cerrar sesion, suspender, reiniciar y apagar. Se puede configurar la posicion, el icono (del tema o una imagen), el texto, el tamano, las columnas, el tamano de los iconos, el color, la opacidad y el radio. Atajo: `Super+Alt+Espacio`.
 - **Dock**: edita los ajustes del propio Ubuntu Dock:
   - interruptor "Mostrar el dock", que activa o desactiva la extension del dock del sistema (la misma que la aplicacion Extensiones); si se desactiva alli, desde aqui se vuelve a mostrar;
@@ -227,8 +254,8 @@ No hay variables de entorno.
 | `cell-size`, `cell-gap`, `grid-margin`, `monitor-index` | Geometria de la rejilla |
 | `card-color`, `card-opacity`, `foreground-color`, `accent-color`, `corner-radius`, `font-family` | Tema de las tarjetas |
 | `clock-24h`, `calendar-first-day` | Formato |
-| `topbar-*` | Barra superior: estilo (`topbar-style`), altura, bloque flotante, fondo y transparencia dinamica, elementos visibles (`topbar-show-activities`, `-clock`, `-quick-settings`, `-keyboard`, `-a11y`) |
-| `appmenu-*` | Menu de aplicaciones: diseno, posicion, boton, tamano, apariencia y contenido |
+| `topbar-*` | Barra superior: estilo (`topbar-style`), altura, bloque flotante, fondo y transparencia dinamica, elementos visibles (`topbar-show-activities`, `-clock`, `-quick-settings`, `-keyboard`, `-a11y`), islas (`topbar-island-items` con `appMenu`, `activities`, `clock`, `keyboard`, `a11y`, `quickSettings`; `topbar-island-color`, `-opacity`, `-radius`) |
+| `appmenu-*` | Menu de aplicaciones: diseno (`appmenu-layout`, uno de los 24 de la tabla de arriba), posicion, boton, tamano, apariencia y contenido |
 | `toggle-edit-mode` | Atajo del modo edicion |
 | `appmenu-toggle` | Atajo del menu de aplicaciones |
 
@@ -295,7 +322,8 @@ Para anadir un widget nuevo: crear la clase en `widgets/` heredando de
 de por defecto). La clase lee el modelo elegido en `this.variant` dentro
 de `buildContent()`. Cada modelo necesita ademas su boceto para la
 galeria de preferencias en `core/previewSketches.js` (los tests fallan si
-falta). Los dibujos con Cairo (esferas, anillos, arcos) estan
+falta). Los dibujos con Cairo (esferas, anillos, arcos, reloj binario,
+graficas, medidores y luna) estan
 en `shell/drawing.js` y sus calculos en `core/widgetGraphics.js`.
 
 ## Limitaciones conocidas

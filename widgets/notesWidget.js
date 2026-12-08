@@ -1,6 +1,8 @@
 /**
- * Widget de notas rapidas con tres modelos: nota (texto tal cual), lista
- * (cada linea como un punto) y destacada (texto grande y centrado).
+ * Widget de notas rapidas con cinco modelos: nota (texto tal cual), lista
+ * (cada linea como un punto), destacada (texto grande y centrado), posit
+ * (fondo del color de acento, sin cabecera) y con titular (la primera
+ * linea en grande sobre el resto).
  *
  * El texto se edita en un dialogo modal y no directamente sobre el
  * escritorio: los actores de la capa de fondo no reciben el foco de teclado
@@ -14,6 +16,7 @@ import St from 'gi://St';
 
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
+import {splitTitle} from '../core/notesText.js';
 import {makeBox} from '../shell/compat.js';
 import {BaseWidget} from './baseWidget.js';
 
@@ -38,23 +41,13 @@ function toBulletList(text) {
 export class NotesWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
-        const box = makeBox(true, {style_class: 'wm-notes', x_expand: true, y_expand: true});
-
-        const header = makeBox(false, {x_expand: true});
-        header.add_child(new St.Label({
-            text: 'NOTAS',
-            style_class: 'wm-notes-title',
-            style: `color: ${this.theme.accentColor};`,
+        const isSticky = this.variant === 'sticky';
+        const box = makeBox(true, {
+            style_class: isSticky ? 'wm-notes wm-notes-sticky' : 'wm-notes',
+            style: isSticky ? `background-color: ${this.theme.accentColor};` : '',
             x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER,
-        }));
-        const editButton = new St.Button({
-            style_class: 'wm-icon-button',
-            child: new St.Icon({icon_name: 'document-edit-symbolic', icon_size: 14}),
-            accessible_name: 'Editar nota',
+            y_expand: true,
         });
-        editButton.connect('clicked', () => this._openEditor());
-        header.add_child(editButton);
 
         const isHighlight = this.variant === 'highlight';
         this._textLabel = new St.Label({
@@ -72,11 +65,38 @@ export class NotesWidget extends BaseWidget {
         const footer = new St.Label({style_class: 'wm-notes-footer'});
         this._footer = footer;
 
-        box.add_child(header);
+        // El posit no lleva cabecera: se edita pulsando la nota.
+        if (!isSticky)
+            box.add_child(this._buildHeader());
+        if (this.variant === 'titled') {
+            this._titleLabel = new St.Label({style_class: 'wm-notes-heading', x_expand: true});
+            this._titleLabel.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            box.add_child(this._titleLabel);
+        }
         box.add_child(this._textLabel);
         box.add_child(footer);
         this._showText(this.config.text ?? '');
         return box;
+    }
+
+    /** @returns {St.BoxLayout} Titulo NOTAS y boton de editar. */
+    _buildHeader() {
+        const header = makeBox(false, {x_expand: true});
+        header.add_child(new St.Label({
+            text: 'NOTAS',
+            style_class: 'wm-notes-title',
+            style: `color: ${this.theme.accentColor};`,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const editButton = new St.Button({
+            style_class: 'wm-icon-button',
+            child: new St.Icon({icon_name: 'document-edit-symbolic', icon_size: 14}),
+            accessible_name: 'Editar nota',
+        });
+        editButton.connect('clicked', () => this._openEditor());
+        header.add_child(editButton);
+        return header;
     }
 
     /** @returns {boolean} */
@@ -93,8 +113,14 @@ export class NotesWidget extends BaseWidget {
      * @param {string} text
      */
     _showText(text) {
-        const shown = this.variant === 'list' ? toBulletList(text) : text;
-        this._textLabel.text = shown || EMPTY_PLACEHOLDER;
+        if (this._titleLabel) {
+            const {title, body} = splitTitle(text);
+            this._titleLabel.text = title || EMPTY_PLACEHOLDER;
+            this._textLabel.text = body;
+        } else {
+            const shown = this.variant === 'list' ? toBulletList(text) : text;
+            this._textLabel.text = shown || EMPTY_PLACEHOLDER;
+        }
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
         this._footer.text = `${words} palabras`;
     }

@@ -1,7 +1,7 @@
 /**
- * Pagina "Widgets": anadir y quitar widgets, modelo, tarjeta, configuracion
- * y estilo propio de cada widget, modo de colocacion, acciones globales
- * sobre la disposicion y perfiles.
+ * Pagina "Widgets": anadir widgets (desplegable de tipo y modelo) y
+ * quitarlos, modelo, tarjeta, configuracion y estilo propio de cada widget,
+ * modo de colocacion, acciones globales sobre la disposicion y perfiles.
  */
 
 import Adw from 'gi://Adw';
@@ -28,6 +28,8 @@ const DEFAULT_STYLE = {cardOpacity: 0.85, cornerRadius: 18};
 const PALETTE_KEYS = ['card-color', 'foreground-color', 'accent-color'];
 const CATALOG_TILE = {width: 150, height: 100};
 const VARIANT_TILE = {width: 130, height: 90};
+const TYPES_PAGE = 'types';
+const VARIANTS_PAGE_PREFIX = 'variants-';
 const PLACEMENT_CHOICES = [
     [PLACEMENT_MODES.GRID, 'Rejilla'],
     [PLACEMENT_MODES.FREE, 'Libre'],
@@ -90,39 +92,113 @@ export class WidgetsPageController {
     }
 
     /**
-     * Galeria de tipos de widget: cada tarjeta muestra el boceto del modelo
-     * por defecto y al pulsarla se anade el widget al escritorio.
+     * Desplegable "Anadir widget", cerrado al abrir la pagina. Dentro hay
+     * dos pasos en un Gtk.Stack: la galeria de tipos y, al pulsar uno, la
+     * de sus modelos; pulsar un modelo anade el widget con ese modelo.
      *
      * @returns {Adw.PreferencesGroup}
      */
     _buildAddGroup() {
-        const addGroup = group('Anadir widget', 'Pulsa un widget para anadirlo al escritorio.');
-        const gallery = new SketchGallery({
-            items: WIDGET_TYPES.map(({type, name}) => ({id: type, label: name, sketch: widgetVariantSketch(type)})),
+        const addGroup = new Adw.PreferencesGroup();
+        const expander = new Adw.ExpanderRow({
+            title: 'Anadir widget',
+            subtitle: 'Elige un tipo y despues su modelo',
+        });
+        this._addStack = new Gtk.Stack({
+            transition_type: Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
+            vhomogeneous: false,
+            interpolate_size: true,
+        });
+        const typesGallery = new SketchGallery({
+            items: WIDGET_TYPES.map(({type, name, variants}) => ({
+                id: type,
+                label: `${name}\n${variants.length} modelos`,
+                sketch: widgetVariantSketch(type),
+            })),
             getPalette: () => this._palette(),
             tileSize: CATALOG_TILE,
-            onChoose: type => this._addWidget(type),
+            onChoose: type => this._showVariantsToAdd(type),
             watch: {settings: this._settings, keys: PALETTE_KEYS},
         });
-        addGroup.add(gallery.widget);
+        this._addStack.add_named(typesGallery.widget, TYPES_PAGE);
+        expander.add_row(this._addStack);
+        // Al cerrar el desplegable se vuelve a la lista de tipos.
+        expander.connect('notify::expanded', () => {
+            if (!expander.expanded)
+                this._addStack.visible_child_name = TYPES_PAGE;
+        });
+        addGroup.add(expander);
         return addGroup;
     }
 
     /**
+     * Muestra los modelos de un tipo para anadirlo. Cada pagina se crea la
+     * primera vez que se abre: once galerias con todos sus bocetos al
+     * abrir la ventana serian decenas de areas de dibujo sin usar.
+     *
      * @param {string} type
      */
-    _addWidget(type) {
+    _showVariantsToAdd(type) {
+        const pageName = `${VARIANTS_PAGE_PREFIX}${type}`;
+        if (!this._addStack.get_child_by_name(pageName))
+            this._addStack.add_named(this._buildVariantsToAdd(getWidgetType(type)), pageName);
+        this._addStack.visible_child_name = pageName;
+    }
+
+    /**
+     * @param {import('../core/widgetCatalog.js').WidgetType} widgetType
+     * @returns {Gtk.Box} Cabecera con boton Volver y galeria de modelos.
+     */
+    _buildVariantsToAdd(widgetType) {
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, margin_top: 8, margin_start: 8, margin_end: 8});
+        const header = new Gtk.Box({spacing: 8});
+        const backButton = new Gtk.Button({
+            icon_name: 'go-previous-symbolic',
+            tooltip_text: 'Volver a los tipos',
+            css_classes: ['flat'],
+        });
+        backButton.connect('clicked', () => {
+            this._addStack.visible_child_name = TYPES_PAGE;
+        });
+        header.append(backButton);
+        header.append(new Gtk.Label({
+            label: `${widgetType.name}: pulsa un modelo para anadirlo`,
+            xalign: 0,
+            css_classes: ['heading'],
+        }));
+        box.append(header);
+
+        const gallery = new SketchGallery({
+            items: widgetType.variants.map(({id, name}) => ({id, label: name, sketch: widgetVariantSketch(widgetType.type, id)})),
+            getPalette: () => this._palette(),
+            tileSize: CATALOG_TILE,
+            onChoose: variant => this._addWidget(widgetType.type, variant),
+            watch: {settings: this._settings, keys: PALETTE_KEYS},
+        });
+        box.append(gallery.widget);
+        return box;
+    }
+
+    /**
+     * @param {string} type
+     * @param {string} variant
+     */
+    _addWidget(type, variant) {
         const grid = this._gridSize();
         if (!grid)
             return;
         let added = false;
         this._store.update(layout => {
-            const result = addWidgetInFreeSlot(layout, type, grid.cols, grid.rows);
+            const result = addWidgetInFreeSlot(layout, type, grid.cols, grid.rows, undefined, variant);
             added = result.added;
             return result.layout;
         });
-        if (!added)
+        if (!added) {
             this._toast('No queda sitio libre en la rejilla para ese widget');
+            return;
+        }
+        const variantName = getWidgetType(type).variants.find(candidate => candidate.id === variant)?.name ?? '';
+        this._toast(`${getWidgetType(type).name} (${variantName}) anadido al escritorio`);
     }
 
     /** @returns {Adw.PreferencesGroup} */

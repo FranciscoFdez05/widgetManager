@@ -3,8 +3,9 @@
  * terminar cada fase. Pulsar la tarjeta inicia o pausa.
  *
  * Modelos: completo (con botones), anillo (progreso de la fase alrededor
- * del tiempo) y minimalista (solo el tiempo). Sin botones, se inicia y se
- * pausa pulsando la tarjeta.
+ * del tiempo), minimalista (solo el tiempo), barra (progreso de la fase en
+ * horizontal) y sesiones (un punto por sesion del ciclo hasta el descanso
+ * largo). Sin botones, se inicia y se pausa pulsando la tarjeta.
  *
  * El estado vive en memoria: si se recrea el widget (cambio de tema o de
  * tamano) se conserva gracias a `sharedState`, pero no sobrevive a cerrar
@@ -12,6 +13,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -26,6 +28,7 @@ import {
     tick,
     toggle,
 } from '../core/pomodoro.js';
+import {hexToRgba} from '../core/theme.js';
 import {makeBox} from '../shell/compat.js';
 import {createDrawingArea, drawRing} from '../shell/drawing.js';
 import {BaseWidget} from './baseWidget.js';
@@ -43,6 +46,8 @@ const FINISHED_MESSAGES = Object.freeze({
 
 const RING_LINE_RATIO = 0.07;
 const MINIMAL_FONT_RATIO = 0.32;
+const BAR_FONT_RATIO = 0.26;
+const DOT_ALPHA_OFF = 0.2;
 
 /** Estado por id de widget, para sobrevivir a la recreacion del actor. */
 const sharedState = new Map();
@@ -57,7 +62,50 @@ export class PomodoroWidget extends BaseWidget {
             return this._buildRing();
         if (this.variant === 'minimal')
             return this._buildMinimal();
+        if (this.variant === 'bar')
+            return this._buildBar();
+        if (this.variant === 'sessions')
+            return this._buildSessions();
         return this._buildFull();
+    }
+
+    /** @returns {St.BoxLayout} Fase, tiempo alineado a la izquierda y barra de progreso. */
+    _buildBar() {
+        const root = makeBox(true, {style_class: 'wm-pomodoro', x_expand: true, y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER});
+        const fontSize = Math.max(18, Math.round(this.size.height * BAR_FONT_RATIO));
+        this._clock.style = `font-size: ${fontSize}px;`;
+        this._clock.x_align = Clutter.ActorAlign.START;
+        this._phase.x_align = Clutter.ActorAlign.START;
+        const track = new St.Widget({style_class: 'wm-bar-track wm-pomodoro-track',
+            layout_manager: new Clutter.BinLayout(), x_expand: true});
+        // Escalado en X desde la izquierda: no depende del ancho real de la pista.
+        this._barFill = new St.Widget({
+            style_class: 'wm-bar-fill',
+            style: `background-color: ${this.theme.accentColor};`,
+            x_expand: true,
+            y_expand: true,
+            pivot_point: new Graphene.Point({x: 0, y: 0.5}),
+            scale_x: 0,
+        });
+        track.add_child(this._barFill);
+        [this._phase, this._clock, track].forEach(child => root.add_child(child));
+        return root;
+    }
+
+    /** @returns {St.BoxLayout} Tiempo, fase y un punto por sesion del ciclo. */
+    _buildSessions() {
+        const root = makeBox(true, {style_class: 'wm-pomodoro', x_expand: true, y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER});
+        this._dots = [];
+        const dots = makeBox(false, {style_class: 'wm-pomodoro-dots', x_align: Clutter.ActorAlign.CENTER});
+        for (let index = 0; index < this._settingsForTimer().sessionsBeforeLongBreak; index++) {
+            const dot = new St.Widget({style_class: 'wm-pomodoro-dot'});
+            this._dots.push(dot);
+            dots.add_child(dot);
+        }
+        [this._clock, this._phase, dots].forEach(child => root.add_child(child));
+        return root;
     }
 
     /** @returns {St.Widget} Anillo con el tiempo y la fase superpuestos en el centro. */
@@ -179,5 +227,24 @@ export class PomodoroWidget extends BaseWidget {
             this._progress = phaseProgress(state, this._settingsForTimer(), Date.now());
             this._ring.queue_repaint();
         }
+        if (this._barFill)
+            this._barFill.scale_x = phaseProgress(state, this._settingsForTimer(), Date.now());
+        if (this._dots)
+            this._updateDots(state.completedSessions);
+    }
+
+    /**
+     * Enciende un punto por sesion terminada del ciclo en curso.
+     *
+     * @param {number} completedSessions - Total de sesiones terminadas.
+     */
+    _updateDots(completedSessions) {
+        const cycle = this._dots.length;
+        // Al completar el ciclo se enciende entero hasta empezar el siguiente.
+        const done = completedSessions > 0 && completedSessions % cycle === 0 ? cycle : completedSessions % cycle;
+        this._dots.forEach((dot, index) => {
+            const alpha = index < done ? 1 : DOT_ALPHA_OFF;
+            dot.style = `background-color: ${hexToRgba(index < done ? this.theme.accentColor : this.theme.foregroundColor, alpha)};`;
+        });
     }
 }

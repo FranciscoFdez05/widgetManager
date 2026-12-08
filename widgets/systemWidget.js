@@ -1,7 +1,8 @@
 /**
- * Widget de monitor del sistema: CPU, memoria y disco, en tres modelos:
- * barras con el detalle en bytes, anillos con el porcentaje y compacto
- * (solo porcentajes grandes).
+ * Widget de monitor del sistema: CPU, memoria y disco, en cinco modelos:
+ * barras con el detalle en bytes, anillos con el porcentaje, compacto
+ * (solo porcentajes grandes), grafica (historial de CPU y RAM; el disco
+ * apenas cambia y aplanaria la grafica) y medidores semicirculares.
  *
  * Lee /proc directamente (ficheros virtuales que se generan al instante en
  * memoria, por lo que la lectura sincrona no bloquea la shell) y el espacio
@@ -16,7 +17,8 @@ import St from 'gi://St';
 
 import {cpuUsage, formatBytes, parseCpuTimes, parseMeminfo} from '../core/systemParsers.js';
 import {makeBox} from '../shell/compat.js';
-import {createDrawingArea, drawRing} from '../shell/drawing.js';
+import {pushSample} from '../core/widgetGraphics.js';
+import {createDrawingArea, drawGauge, drawLineChart, drawRing} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
@@ -24,6 +26,11 @@ const MIN_INTERVAL_SECONDS = 1;
 const DISK_ATTRIBUTES = 'filesystem::size,filesystem::free';
 const decoder = new TextDecoder();
 const RING_LINE_RATIO = 0.12;
+const GAUGE_LINE_RATIO = 0.22;
+// Muestras de la grafica: con el intervalo por defecto (2 s), dos minutos.
+const GRAPH_SAMPLES = 60;
+// La RAM va en el color del texto para distinguirla de la CPU (acento).
+const GRAPH_SERIES = Object.freeze(['cpu', 'memory']);
 
 /**
  * @param {number} fraction
@@ -46,6 +53,8 @@ function readTextFile(path) {
 export class SystemWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
     buildContent() {
+        if (this.variant === 'graph')
+            return this._buildGraph();
         const isBars = this.variant !== 'rings' && this.variant !== 'compact';
         const box = makeBox(isBars, {
             style_class: isBars ? 'wm-system' : 'wm-system wm-system-columns',
@@ -56,6 +65,7 @@ export class SystemWidget extends BaseWidget {
         const build = {
             rings: (parent, title) => this._buildRing(parent, title),
             compact: (parent, title) => this._buildFigure(parent, title),
+            gauges: (parent, title) => this._buildGauge(parent, title),
         }[this.variant] ?? ((parent, title) => this._buildRow(parent, title));
         this._rows = {
             cpu: build(box, 'CPU'),
@@ -91,6 +101,61 @@ export class SystemWidget extends BaseWidget {
         column.add_child(row.ring);
         column.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
         column.add_child(row.value);
+        parent.add_child(column);
+        return row;
+    }
+
+    /**
+     * Grafica de historial con los porcentajes actuales encima. El disco
+     * solo se muestra como cifra.
+     *
+     * @returns {St.BoxLayout}
+     */
+    _buildGraph() {
+        const root = makeBox(true, {style_class: 'wm-system', x_expand: true, y_expand: true});
+        const header = makeBox(false, {x_expand: true, style_class: 'wm-system-graph-header'});
+        this._history = {cpu: [], memory: []};
+        const legendColors = {cpu: this.theme.accentColor, memory: this.theme.foregroundColor};
+        this._rows = {};
+        for (const [key, title] of [['cpu', 'CPU'], ['memory', 'RAM'], ['disk', 'Disco']]) {
+            const item = makeBox(false, {x_expand: true});
+            const style = legendColors[key] ? `color: ${legendColors[key]};` : '';
+            item.add_child(new St.Label({text: `${title} `, style_class: 'wm-system-label', style}));
+            const value = new St.Label({text: '--', style_class: 'wm-system-value'});
+            item.add_child(value);
+            header.add_child(item);
+            this._rows[key] = {value, historyKey: GRAPH_SERIES.includes(key) ? key : null};
+        }
+        this._chart = createDrawingArea((cr, width, height) => drawLineChart(cr, width, height, {
+            series: GRAPH_SERIES.map(key => ({values: this._history[key], color: legendColors[key]})),
+            capacity: GRAPH_SAMPLES,
+            gridColor: this.theme.foregroundColor,
+        }));
+        root.add_child(header);
+        root.add_child(this._chart);
+        return root;
+    }
+
+    /**
+     * Medidor semicircular con el porcentaje debajo.
+     *
+     * @param {St.BoxLayout} parent
+     * @param {string} title
+     * @returns {{value: St.Label, ring: St.DrawingArea, fraction: number}}
+     */
+    _buildGauge(parent, title) {
+        const column = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-system-ring'});
+        const row = {value: null, ring: null, fraction: 0};
+        row.ring = createDrawingArea((cr, width, height) => drawGauge(cr, width, height, {
+            fraction: row.fraction,
+            lineRatio: GAUGE_LINE_RATIO,
+            trackColor: this.theme.foregroundColor,
+            fillColor: this.theme.accentColor,
+        }));
+        row.value = new St.Label({text: '--', style_class: 'wm-system-value', x_align: Clutter.ActorAlign.CENTER});
+        column.add_child(row.ring);
+        column.add_child(row.value);
+        column.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
         parent.add_child(column);
         return row;
     }
@@ -175,6 +240,7 @@ export class SystemWidget extends BaseWidget {
         this._updateCpu();
         this._updateMemory();
         this._updateDisk();
+        this._chart?.queue_repaint();
     }
 
     _updateCpu() {
@@ -219,7 +285,8 @@ export class SystemWidget extends BaseWidget {
      * Las barras muestran el detalle en bytes; los anillos y el modelo
      * compacto, el porcentaje.
      *
-     * @param {{value: St.Label, fill?: St.Widget, ring?: St.DrawingArea, fraction?: number}} row
+     * @param {{value: St.Label, fill?: St.Widget, ring?: St.DrawingArea, fraction?: number,
+     *     historyKey?: string | null}} row
      * @param {number} fraction
      * @param {string} detail
      */
@@ -232,6 +299,8 @@ export class SystemWidget extends BaseWidget {
             row.fraction = value;
             row.ring.queue_repaint();
         }
+        if (row.historyKey)
+            this._history[row.historyKey] = pushSample(this._history[row.historyKey], value, GRAPH_SAMPLES);
     }
 
     /**

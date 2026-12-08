@@ -5,16 +5,37 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 
-import {MENU_LAYOUTS} from '../core/appMenuModel.js';
+import {MENU_LAYOUT_GROUPS} from '../core/appMenuModel.js';
 import {menuLayoutSketch} from '../core/previewSketches.js';
 import {normalizeHex} from '../core/theme.js';
 import {choiceRow, colorRow, entryRow, group, spinRow, switchRow} from './rows.js';
 import {SketchGallery} from './sketchGallery.js';
 
 const LAYOUT_LABELS = Object.freeze({
-    classic: 'Clasico: categorias y aplicaciones',
-    grid: 'Rejilla: ancladas y mas usadas',
-    compact: 'Compacto: una sola lista',
+    'classic': 'Clasico: categorias y aplicaciones',
+    'sidebar-places': 'Categorias y columna de lugares',
+    'categories-right': 'Categorias a la derecha',
+    'categories-hover': 'Categorias al pasar el raton',
+    'rail-categories': 'Barra de favoritos y categorias',
+    'header-categories': 'Cabecera de usuario y categorias',
+    'grid': 'Rejilla: ancladas y mas usadas',
+    'pinned-list': 'Ancladas con cabecera de usuario',
+    'header-grid': 'Cabecera, categorias y rejilla',
+    'rail-grid': 'Barra de iconos y ancladas',
+    'tabs': 'Pestanas: favoritos, aplicaciones y lugares',
+    'folders': 'Carpetas de aplicaciones',
+    'two-column': 'Dos columnas: ancladas y lugares',
+    'sleek': 'Lista con lugares al lado',
+    'icon-categories': 'Categorias con iconos',
+    'dash': 'Rejilla con filtro de categorias',
+    'rail-list-tiles': 'Barra, lista y mosaico',
+    'zest': 'Ancladas con buscador abajo',
+    'centered-grid': 'Rejilla de iconos grandes',
+    'paged-grid': 'Rejilla o categorias',
+    'overview': 'Cuadricula de aplicaciones de GNOME',
+    'runner': 'Solo buscador, centrado',
+    'raven': 'Panel lateral a toda la altura',
+    'compact': 'Compacto: una sola lista',
 });
 
 /** Claves cuyos cambios obligan a redibujar los bocetos del menu. */
@@ -62,8 +83,8 @@ export function buildAppMenuPage(settings) {
     }));
     page.add(mainGroup);
 
-    const layoutGroup = buildLayoutGroup(settings);
-    page.add(layoutGroup);
+    const layoutGroups = buildLayoutGroups(settings);
+    layoutGroups.forEach(layoutGroup => page.add(layoutGroup));
 
     const buttonGroup = group('Boton');
     buttonGroup.add(switchRow(settings, 'appmenu-show-icon', 'Mostrar icono'));
@@ -95,35 +116,41 @@ export function buildAppMenuPage(settings) {
     contentGroup.add(switchRow(settings, 'appmenu-show-user', 'Nombre del usuario'));
     page.add(contentGroup);
 
-    for (const dependent of [layoutGroup, buttonGroup, sizeGroup, styleGroup, contentGroup])
+    for (const dependent of [...layoutGroups, buttonGroup, sizeGroup, styleGroup, contentGroup])
         settings.bind('appmenu-enabled', dependent, 'sensitive', Gio.SettingsBindFlags.GET);
 
     return page;
 }
 
 /**
- * Galeria con un boceto de cada diseno, pintado con los colores del menu.
+ * Una galeria por grupo de disenos, con un boceto de cada uno pintado con
+ * los colores del menu. Entre todas solo queda marcado el diseno elegido.
  *
  * @param {Gio.Settings} settings
- * @returns {Adw.PreferencesGroup}
+ * @returns {Array<Adw.PreferencesGroup>}
  */
-function buildLayoutGroup(settings) {
-    const layoutGroup = group('Diseno', 'Pulsa un boceto para cambiar el aspecto del menu.');
-    const gallery = new SketchGallery({
-        items: MENU_LAYOUTS.map(id => ({id, label: LAYOUT_LABELS[id] ?? id, sketch: menuLayoutSketch(id)})),
-        getPalette: () => ({
-            background: normalizeHex(settings.get_string('appmenu-background-color'), '#1e1e22'),
-            foreground: normalizeHex(settings.get_string('appmenu-foreground-color'), '#ffffff'),
-            accent: normalizeHex(settings.get_string('accent-color'), '#e0609a'),
-        }),
-        tileSize: {width: 200, height: 150},
-        maxPerLine: 3,
-        selected: settings.get_string('appmenu-layout'),
-        onChoose: id => settings.set_string('appmenu-layout', id),
-        watch: {settings, keys: PALETTE_KEYS},
+function buildLayoutGroups(settings) {
+    const getPalette = () => ({
+        background: normalizeHex(settings.get_string('appmenu-background-color'), '#1e1e22'),
+        foreground: normalizeHex(settings.get_string('appmenu-foreground-color'), '#ffffff'),
+        accent: normalizeHex(settings.get_string('accent-color'), '#e0609a'),
     });
-    const handlerId = settings.connect('changed::appmenu-layout', () => gallery.select(settings.get_string('appmenu-layout')));
-    gallery.widget.connect('destroy', () => settings.disconnect(handlerId));
-    layoutGroup.add(gallery.widget);
-    return layoutGroup;
+    return MENU_LAYOUT_GROUPS.map((layoutGroupInfo, index) => {
+        const description = index === 0 ? 'Pulsa un boceto para cambiar el aspecto del menu.' : '';
+        const layoutGroup = group(`Diseno: ${layoutGroupInfo.label.toLowerCase()}`, description);
+        const gallery = new SketchGallery({
+            items: layoutGroupInfo.layouts.map(id => ({id, label: LAYOUT_LABELS[id] ?? id, sketch: menuLayoutSketch(id)})),
+            getPalette,
+            tileSize: {width: 200, height: 150},
+            maxPerLine: 3,
+            selected: settings.get_string('appmenu-layout'),
+            onChoose: id => settings.set_string('appmenu-layout', id),
+            watch: {settings, keys: PALETTE_KEYS},
+            allowNone: true,
+        });
+        const handlerId = settings.connect('changed::appmenu-layout', () => gallery.select(settings.get_string('appmenu-layout')));
+        gallery.widget.connect('destroy', () => settings.disconnect(handlerId));
+        layoutGroup.add(gallery.widget);
+        return layoutGroup;
+    });
 }

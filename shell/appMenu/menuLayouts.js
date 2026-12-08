@@ -1,22 +1,52 @@
 /**
- * Disenos del menu de aplicaciones (patron Strategy).
+ * Disenos del menu de aplicaciones.
  *
- * Todos comparten buscador, resultados y barra inferior (MenuLayout); cada
- * diseno solo define la vista de navegacion que se ve sin buscar:
- * - classic: categorias a la izquierda y aplicaciones a la derecha.
- * - grid: ancladas en rejilla y mas usadas, con acceso a la lista completa.
- * - compact: una sola lista con favoritos, mas usadas y todas.
+ * Cada diseno es una especificacion declarativa (`layoutSpec` en
+ * core/appMenuModel.js) que dice que partes lleva y donde: cabecera,
+ * buscador, barra de iconos, categorias, vista principal, columna derecha y
+ * pie. ComposedLayout monta cualquier especificacion, asi que un diseno
+ * nuevo es una entrada de datos y no una clase (patron Strategy con
+ * composicion: la estrategia es la especificacion).
+ *
+ * El diseno `runner` (solo buscador) tiene su propia clase porque no tiene
+ * vista de navegacion; `overview` no abre menu y lo gestiona el boton.
  */
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
-import {groupByCategory, searchApps, sortApps} from '../../core/appMenuModel.js';
+import {fitGridColumns, groupByCategory, searchApps, sortApps} from '../../core/appMenuModel.js';
 import {makeBox, makeScrollView} from '../compat.js';
-import {activatableButton, appGrid, appRow, emptyLabel, footerBar, sectionTitle} from './menuWidgets.js';
+import {
+    activatableButton, appGrid, appRow, emptyLabel, gridTile, iconButton, iconRow, partsBar, partsColumn,
+    partsRail, sectionTitle, themedIcon, tileGrid,
+} from './menuWidgets.js';
 
 /** Aplicaciones mas usadas que se muestran. */
 const MOST_USED_LIMIT = 6;
+/** Factor de los iconos de rejilla en los disenos tactiles. */
+const LARGE_ICON_FACTOR = 1.5;
+const MAX_GRID_ICON_SIZE = 128;
+/** Ancho de la celda (stylesheet.css) y separacion entre celdas. */
+const TILE_WIDTH = 92;
+const TILE_SPACING = 4;
+const TILE_PADDING = 28;
+
+/**
+ * Entradas fijas de la lista de categorias, antes de las de freedesktop.
+ */
+const SPECIAL_CATEGORIES = Object.freeze({
+    favorites: {label: 'Favoritos', icons: ['starred-symbolic', 'emblem-favorite-symbolic']},
+    recent: {label: 'Mas usadas', icons: ['document-open-recent-symbolic']},
+    all: {label: 'Todas', icons: ['view-app-grid-symbolic']},
+});
+
+/** Pestanas del diseno `tabs`. */
+const TABS = Object.freeze([
+    {id: 'favorites', label: 'Favoritos', icon: 'starred-symbolic'},
+    {id: 'apps', label: 'Aplicaciones', icon: 'view-app-grid-symbolic'},
+    {id: 'places', label: 'Lugares', icon: 'folder-symbolic'},
+]);
 
 /**
  * @typedef {object} MenuOptions
@@ -35,6 +65,7 @@ const MOST_USED_LIMIT = 6;
  * @typedef {object} LayoutContext
  * @property {import('./appCatalog.js').AppCatalog} catalog
  * @property {MenuOptions} options
+ * @property {import('../../core/appMenuModel.js').MenuLayoutSpec} spec
  * @property {() => void} close - Cierra el menu.
  */
 
@@ -42,16 +73,19 @@ class MenuLayout {
     /**
      * @param {LayoutContext} context
      */
-    constructor({catalog, options, close}) {
+    constructor({catalog, options, spec, close}) {
         this._catalog = catalog;
         this._options = options;
+        this._spec = spec;
         this._close = close;
         this._apps = [];
         this._results = [];
+        this._entry = null;
+        this._slots = [];
         this.actor = this._build();
     }
 
-    /** @returns {St.Entry} Para darle el foco al abrir el menu. */
+    /** @returns {St.Entry | null} Para darle el foco al abrir; null sin buscador. */
     get searchEntry() {
         return this._entry;
     }
@@ -59,8 +93,15 @@ class MenuLayout {
     /** Se llama en cada apertura: recarga datos y limpia la busqueda. */
     refresh() {
         this._apps = this._catalog.installed();
-        this._entry.set_text('');
+        this._entry?.set_text('');
         this._showResults(false);
+        // Favoritos, lugares y accesos pueden haber cambiado desde la ultima vez.
+        for (const {slot, build} of this._slots) {
+            slot.child?.destroy();
+            const child = build();
+            slot.set_child(child);
+            slot.visible = child !== null;
+        }
         this._refreshBrowse();
     }
 
@@ -92,6 +133,25 @@ class MenuLayout {
     }
 
     /**
+     * @param {import('./appCatalog.js').PlaceRecord} place
+     */
+    _openPlace(place) {
+        this._close();
+        this._catalog.openPlace(place);
+    }
+
+    /** @returns {import('./menuWidgets.js').PartsContext} */
+    _partsContext() {
+        return {
+            options: this._options,
+            catalog: this._catalog,
+            launch: record => this._launch(record),
+            openPlace: place => this._openPlace(place),
+            close: this._close,
+        };
+    }
+
+    /**
      * @param {Array<object>} records
      * @param {St.BoxLayout} box - Se vacia antes de anadir las filas.
      * @param {string} emptyText
@@ -99,31 +159,44 @@ class MenuLayout {
     _fillRows(records, box, emptyText) {
         box.destroy_all_children();
         if (records.length === 0) {
-            box.add_child(emptyLabel(emptyText));
+            if (emptyText)
+                box.add_child(emptyLabel(emptyText));
             return;
         }
         for (const record of records)
             box.add_child(appRow(record, this._options.listIconSize, item => this._launch(item)));
     }
 
+    /**
+     * Hueco que se rellena en cada apertura.
+     *
+     * @param {() => (Clutter.Actor | null)} build
+     * @param {object} [params] - Propiedades del St.Bin.
+     * @returns {St.Bin}
+     */
+    _slot(build, params = {}) {
+        const slot = new St.Bin({x_expand: true, ...params});
+        this._slots.push({slot, build});
+        return slot;
+    }
+
     /** @returns {St.BoxLayout} */
     _build() {
+        const spec = this._spec;
+        const context = this._partsContext();
         const root = makeBox(true, {style_class: 'wm-app-menu-root'});
         root.set_size(this._options.width, this._options.height);
 
-        this._entry = new St.Entry({
-            style_class: 'wm-app-menu-search',
-            hint_text: 'Buscar aplicaciones...',
-            can_focus: true,
-            x_expand: true,
-            primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', style_class: 'wm-app-menu-search-icon'}),
-        });
-        this._entry.clutter_text.connect('text-changed', () => this._onQueryChanged());
-        this._entry.clutter_text.connect('activate', () => {
-            if (this._results.length > 0)
-                this._launch(this._results[0]);
-        });
-        root.add_child(this._entry);
+        if (spec.header)
+            root.add_child(this._slot(() => partsBar(spec.header, context, 'wm-app-menu-header')));
+        if (spec.search !== 'none')
+            this._entry = this._buildSearch();
+        if (spec.search === 'top')
+            root.add_child(this._entry);
+
+        const row = makeBox(false, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-columns'});
+        if (spec.rail)
+            row.add_child(this._slot(() => partsRail(spec.rail, context), {x_expand: false, y_expand: true}));
 
         // Navegacion y resultados se superponen y se alterna su visibilidad.
         const body = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
@@ -132,18 +205,34 @@ class MenuLayout {
         this._resultsView = makeScrollView(this._resultsBox, {x_expand: true, y_expand: true, visible: false});
         body.add_child(this._browse);
         body.add_child(this._resultsView);
-        root.add_child(body);
+        row.add_child(body);
 
-        const footer = footerBar({
-            showUser: this._options.showUser,
-            quickLinks: this._options.showQuickLinks ? this._catalog.quickLinks() : [],
-            showSession: this._options.showSession,
-            onLaunch: record => this._launch(record),
-            close: this._close,
-        });
-        if (footer)
-            root.add_child(footer);
+        if (spec.column)
+            row.add_child(this._slot(() => partsColumn(spec.column, context), {x_expand: false, y_expand: true}));
+        root.add_child(row);
+
+        if (spec.search === 'bottom')
+            root.add_child(this._entry);
+        if (spec.footer)
+            root.add_child(this._slot(() => partsBar(spec.footer, context, 'wm-app-menu-footer')));
         return root;
+    }
+
+    /** @returns {St.Entry} */
+    _buildSearch() {
+        const entry = new St.Entry({
+            style_class: 'wm-app-menu-search',
+            hint_text: 'Buscar aplicaciones...',
+            can_focus: true,
+            x_expand: true,
+            primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', style_class: 'wm-app-menu-search-icon'}),
+        });
+        entry.clutter_text.connect('text-changed', () => this._onQueryChanged());
+        entry.clutter_text.connect('activate', () => {
+            if (this._results.length > 0)
+                this._launch(this._results[0]);
+        });
+        return entry;
     }
 
     _onQueryChanged() {
@@ -161,43 +250,168 @@ class MenuLayout {
         this._resultsView.visible = visible;
         this._browse.visible = !visible;
     }
+
+    /**
+     * Titulo de seccion con un enlace a la derecha.
+     *
+     * @param {string} title
+     * @param {string} actionLabel
+     * @param {() => void} onAction
+     * @returns {St.BoxLayout}
+     */
+    _sectionHeader(title, actionLabel, onAction) {
+        const header = makeBox(false, {style_class: 'wm-app-menu-section-header'});
+        const titleLabel = sectionTitle(title);
+        titleLabel.x_expand = true;
+        header.add_child(titleLabel);
+        const action = activatableButton(new St.Label({text: actionLabel}), 'wm-app-menu-link', onAction, actionLabel);
+        action.x_expand = false;
+        header.add_child(action);
+        return header;
+    }
 }
 
-class ClassicLayout extends MenuLayout {
+/**
+ * Monta cualquier diseno a partir de su especificacion.
+ */
+class ComposedLayout extends MenuLayout {
     _buildBrowse() {
-        const browse = makeBox(false, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-columns'});
-        this._categoriesBox = makeBox(true, {style_class: 'wm-app-menu-categories'});
-        this._appsBox = makeBox(true, {style_class: 'wm-app-menu-list'});
-        browse.add_child(makeScrollView(this._categoriesBox, {y_expand: true, style_class: 'wm-app-menu-sidebar'}));
-        browse.add_child(makeScrollView(this._appsBox, {x_expand: true, y_expand: true}));
-        this._selectedId = 'favorites';
+        const spec = this._spec;
+        this._gridIconSize = spec.largeIcons
+            ? Math.min(MAX_GRID_ICON_SIZE, Math.round(this._options.gridIconSize * LARGE_ICON_FACTOR))
+            : this._options.gridIconSize;
+        const tileWidth = Math.max(TILE_WIDTH, this._gridIconSize + TILE_PADDING) + TILE_SPACING;
+        this._columns = fitGridColumns(spec, this._options.width, this._options.gridColumns, tileWidth);
+
+        const browse = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-browse'});
+        if (spec.viewToggle)
+            browse.add_child(this._buildViewToggle());
+
+        const side = spec.categories?.side;
+        if (side === 'top') {
+            this._categoriesBox = makeBox(false, {style_class: 'wm-app-menu-chips'});
+            browse.add_child(makeScrollView(this._categoriesBox, {
+                x_expand: true,
+                hscrollbar_policy: St.PolicyType.AUTOMATIC,
+                vscrollbar_policy: St.PolicyType.NEVER,
+            }));
+        }
+
+        const row = makeBox(false, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-columns'});
+        if (side === 'left')
+            row.add_child(this._buildSidebar());
+        this._contentBox = makeBox(true, {style_class: 'wm-app-menu-list'});
+        row.add_child(makeScrollView(this._contentBox, {x_expand: true, y_expand: true}));
+        if (spec.main === 'tiles') {
+            this._tilesBox = makeBox(true, {style_class: 'wm-app-menu-list'});
+            row.add_child(makeScrollView(this._tilesBox, {x_expand: true, y_expand: true}));
+        }
+        if (side === 'right')
+            row.add_child(this._buildSidebar());
+        browse.add_child(row);
+
+        if (spec.main === 'tabs')
+            browse.add_child(this._buildTabBar());
         return browse;
     }
 
+    /** @returns {St.ScrollView} */
+    _buildSidebar() {
+        const iconsOnly = this._spec.categories.style === 'icon';
+        this._categoriesBox = makeBox(true, {style_class: 'wm-app-menu-categories'});
+        this._sidebar = makeScrollView(this._categoriesBox, {
+            y_expand: true,
+            style_class: iconsOnly ? 'wm-app-menu-icon-sidebar' : 'wm-app-menu-sidebar',
+        });
+        return this._sidebar;
+    }
+
+    /** @returns {St.BoxLayout} Botones para alternar rejilla y categorias. */
+    _buildViewToggle() {
+        const bar = makeBox(false, {style_class: 'wm-app-menu-toggle-bar'});
+        bar.add_child(new St.Widget({x_expand: true}));
+        this._modeButtons = new Map([
+            ['grid', iconButton('view-grid-symbolic', 'Rejilla', () => this._setMode('grid'))],
+            ['categories', iconButton('view-list-symbolic', 'Categorias', () => this._setMode('categories'))],
+        ]);
+        this._modeButtons.forEach(button => bar.add_child(button));
+        return bar;
+    }
+
+    /** @returns {St.BoxLayout} */
+    _buildTabBar() {
+        const bar = makeBox(false, {style_class: 'wm-app-menu-tabs'});
+        this._tabButtons = new Map();
+        for (const tab of TABS) {
+            const box = makeBox(true, {style_class: 'wm-app-menu-tab-box'});
+            const icon = new St.Icon({icon_name: tab.icon, icon_size: 16, x_align: Clutter.ActorAlign.CENTER});
+            box.add_child(icon);
+            box.add_child(new St.Label({text: tab.label, x_align: Clutter.ActorAlign.CENTER}));
+            const button = activatableButton(box, 'wm-app-menu-tab', () => {
+                this._tab = tab.id;
+                this._render();
+            }, tab.label);
+            this._tabButtons.set(tab.id, button);
+            bar.add_child(button);
+        }
+        return bar;
+    }
+
     _refreshBrowse() {
+        this._homeView = 'home';
+        this._folderId = null;
+        this._tab = 'favorites';
+        this._mode = 'grid';
+        if (this._spec.categories)
+            this._refreshCategories();
+        this._render();
+    }
+
+    /**
+     * @param {'grid' | 'categories'} mode
+     */
+    _setMode(mode) {
+        this._mode = mode;
+        this._render();
+    }
+
+    _refreshCategories() {
         this._categories = this._buildCategoryList();
         if (!this._categories.some(category => category.id === this._selectedId))
             this._selectedId = this._categories[0].id;
 
+        const {side, style, hover} = this._spec.categories;
+        const iconsOnly = style === 'icon';
         this._categoriesBox.destroy_all_children();
         this._categoryButtons = new Map();
         for (const category of this._categories) {
-            const label = new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER});
-            const button = activatableButton(label, 'wm-app-menu-category', () => this._select(category.id), category.label);
+            const child = iconsOnly
+                ? themedIcon(category.icons, 20)
+                : new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER});
+            const styleClass = side === 'top' ? 'wm-app-menu-chip' : 'wm-app-menu-category';
+            const button = activatableButton(child, styleClass, () => this._select(category.id), category.label);
+            if (side === 'top' || iconsOnly)
+                button.x_expand = false;
+            if (hover) {
+                button.connect('notify::hover', () => {
+                    if (button.hover && this._selectedId !== category.id)
+                        this._select(category.id);
+                });
+            }
             this._categoryButtons.set(category.id, button);
             this._categoriesBox.add_child(button);
         }
-        this._select(this._selectedId);
     }
 
     /**
-     * @returns {Array<{id: string, label: string, apps: Array<object>}>}
+     * @returns {Array<{id: string, label: string, icons: Array<string>, apps: Array<object>}>}
      */
     _buildCategoryList() {
-        const list = [{id: 'favorites', label: 'Favoritos', apps: this._catalog.favorites()}];
+        const special = id => ({id, ...SPECIAL_CATEGORIES[id]});
+        const list = [{...special('favorites'), apps: this._catalog.favorites()}];
         if (this._options.showRecent)
-            list.push({id: 'recent', label: 'Mas usadas', apps: this._catalog.mostUsed(MOST_USED_LIMIT)});
-        list.push({id: 'all', label: 'Todas', apps: sortApps(this._apps)});
+            list.push({...special('recent'), apps: this._catalog.mostUsed(MOST_USED_LIMIT)});
+        list.push({...special('all'), apps: sortApps(this._apps)});
         return list.concat(groupByCategory(this._apps));
     }
 
@@ -206,94 +420,113 @@ class ClassicLayout extends MenuLayout {
      */
     _select(id) {
         this._selectedId = id;
-        for (const [categoryId, button] of this._categoryButtons) {
-            if (categoryId === id)
+        this._render();
+    }
+
+    /**
+     * Marca el boton elegido de un grupo.
+     *
+     * @param {Map<string, St.Button> | undefined} buttons
+     * @param {string} selectedId
+     */
+    _markChecked(buttons, selectedId) {
+        for (const [id, button] of buttons ?? []) {
+            if (id === selectedId)
                 button.add_style_pseudo_class('checked');
             else
                 button.remove_style_pseudo_class('checked');
         }
-        const category = this._categories.find(item => item.id === id);
-        this._fillRows(category?.apps ?? [], this._appsBox, 'No hay aplicaciones');
-    }
-}
-
-class GridLayout extends MenuLayout {
-    _buildBrowse() {
-        this._contentBox = makeBox(true, {style_class: 'wm-app-menu-list'});
-        this._showAll = false;
-        return makeScrollView(this._contentBox, {x_expand: true, y_expand: true});
-    }
-
-    _refreshBrowse() {
-        this._showAll = false;
-        this._render();
     }
 
     _render() {
         this._contentBox.destroy_all_children();
-        if (this._showAll)
-            this._renderAll();
+        this._tilesBox?.destroy_all_children();
+        this._markChecked(this._categoryButtons, this._selectedId);
+        this._markChecked(this._modeButtons, this._mode);
+        this._markChecked(this._tabButtons, this._tab);
+
+        const showCategories = Boolean(this._spec.categories) && (!this._spec.viewToggle || this._mode === 'categories');
+        if (this._sidebar)
+            this._sidebar.visible = showCategories;
+
+        if (showCategories)
+            this._renderCategory();
         else
-            this._renderHome();
+            this._renderMain();
     }
 
-    _renderHome() {
-        this._contentBox.add_child(this._sectionHeader('Ancladas', 'Todas las aplicaciones', true));
-        const favorites = this._catalog.favorites();
-        if (favorites.length > 0) {
-            this._contentBox.add_child(appGrid(favorites, {
-                columns: this._options.gridColumns,
-                iconSize: this._options.gridIconSize,
-                onActivate: record => this._launch(record),
-            }));
-        } else {
-            this._contentBox.add_child(emptyLabel('Anade favoritos desde el dock'));
-        }
-
-        if (this._options.showRecent) {
-            this._contentBox.add_child(sectionTitle('Mas usadas'));
-            const recentBox = makeBox(true);
-            this._fillRows(this._catalog.mostUsed(MOST_USED_LIMIT), recentBox, 'Todavia no hay datos de uso');
-            this._contentBox.add_child(recentBox);
-        }
+    _renderCategory() {
+        const apps = this._categories.find(item => item.id === this._selectedId)?.apps ?? [];
+        // En el modo categorias del conmutador la lista se lee mejor que la rejilla.
+        if (this._spec.main === 'grid' && !this._spec.viewToggle)
+            this._addGrid(apps, 'No hay aplicaciones');
+        else
+            this._addRows(apps, 'No hay aplicaciones');
     }
 
-    _renderAll() {
-        this._contentBox.add_child(this._sectionHeader('Todas las aplicaciones', 'Volver', false));
-        const listBox = makeBox(true);
-        this._fillRows(sortApps(this._apps), listBox, 'No hay aplicaciones');
-        this._contentBox.add_child(listBox);
+    _renderMain() {
+        switch (this._spec.main) {
+        case 'grid':
+            this._addGrid(sortApps(this._apps), 'No hay aplicaciones');
+            break;
+        case 'home':
+            this._renderHome(true);
+            break;
+        case 'pinned-list':
+            this._renderHome(false);
+            break;
+        case 'sections':
+            this._renderSections();
+            break;
+        case 'tiles':
+            this._renderTiles();
+            break;
+        case 'folders':
+            this._renderFolders();
+            break;
+        case 'tabs':
+            this._renderTab();
+            break;
+        default:
+            this._addRows(sortApps(this._apps), 'No hay aplicaciones');
+        }
     }
 
     /**
-     * @param {string} title
-     * @param {string} actionLabel
-     * @param {boolean} showAll - Vista a la que lleva el boton.
-     * @returns {St.BoxLayout}
+     * Inicio con las ancladas y las mas usadas, y la lista completa a un clic.
+     *
+     * @param {boolean} pinnedAsGrid - Ancladas en rejilla (si no, en filas).
      */
-    _sectionHeader(title, actionLabel, showAll) {
-        const header = makeBox(false, {style_class: 'wm-app-menu-section-header'});
-        const titleLabel = sectionTitle(title);
-        titleLabel.x_expand = true;
-        header.add_child(titleLabel);
-        const action = activatableButton(new St.Label({text: actionLabel}), 'wm-app-menu-link', () => {
-            this._showAll = showAll;
-            this._render();
-        }, actionLabel);
-        action.x_expand = false;
-        header.add_child(action);
-        return header;
-    }
-}
+    _renderHome(pinnedAsGrid) {
+        if (this._homeView === 'all') {
+            this._contentBox.add_child(this._sectionHeader('Todas las aplicaciones', 'Volver', () => this._showHome('home')));
+            this._addRows(sortApps(this._apps), 'No hay aplicaciones');
+            return;
+        }
+        this._contentBox.add_child(this._sectionHeader('Ancladas', 'Todas las aplicaciones', () => this._showHome('all')));
+        const favorites = this._catalog.favorites();
+        if (favorites.length === 0)
+            this._contentBox.add_child(emptyLabel('Anade favoritos desde el dock'));
+        else if (pinnedAsGrid)
+            this._addGrid(favorites, '');
+        else
+            this._addRows(favorites, '');
 
-class CompactLayout extends MenuLayout {
-    _buildBrowse() {
-        this._contentBox = makeBox(true, {style_class: 'wm-app-menu-list'});
-        return makeScrollView(this._contentBox, {x_expand: true, y_expand: true});
+        if (this._options.showRecent) {
+            this._contentBox.add_child(sectionTitle('Mas usadas'));
+            this._addRows(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
+        }
     }
 
-    _refreshBrowse() {
-        this._contentBox.destroy_all_children();
+    /**
+     * @param {'home' | 'all'} view
+     */
+    _showHome(view) {
+        this._homeView = view;
+        this._render();
+    }
+
+    _renderSections() {
         const sections = [['Favoritos', this._catalog.favorites()]];
         if (this._options.showRecent)
             sections.push(['Mas usadas', this._catalog.mostUsed(MOST_USED_LIMIT)]);
@@ -303,27 +536,141 @@ class CompactLayout extends MenuLayout {
             if (records.length === 0)
                 continue;
             this._contentBox.add_child(sectionTitle(title));
-            const box = makeBox(true);
-            this._fillRows(records, box, '');
-            this._contentBox.add_child(box);
+            this._addRows(records, '');
         }
+    }
+
+    /** Lista completa a la izquierda y mosaico de ancladas a la derecha. */
+    _renderTiles() {
+        this._addRows(sortApps(this._apps), 'No hay aplicaciones');
+        this._tilesBox.add_child(sectionTitle('Ancladas'));
+        const favorites = this._catalog.favorites();
+        if (favorites.length === 0)
+            this._tilesBox.add_child(emptyLabel('Anade favoritos desde el dock'));
+        else
+            this._tilesBox.add_child(this._grid(favorites));
+    }
+
+    /** Carpetas de GNOME y aplicaciones sueltas, o el interior de una carpeta. */
+    _renderFolders() {
+        const {folders, loose} = this._catalog.appFolders();
+        const open = folders.find(folder => folder.id === this._folderId);
+        if (open) {
+            this._contentBox.add_child(this._sectionHeader(open.name, 'Volver', () => this._openFolder(null)));
+            this._addGrid(open.apps, 'Carpeta vacia');
+            return;
+        }
+        const size = this._gridIconSize;
+        const tiles = folders.map(folder =>
+            gridTile(themedIcon(['folder-symbolic'], size), folder.name, size, () => this._openFolder(folder.id)));
+        for (const record of loose)
+            tiles.push(gridTile(record.app.create_icon_texture(size), record.name, size, () => this._launch(record)));
+        if (tiles.length === 0)
+            this._contentBox.add_child(emptyLabel('No hay aplicaciones'));
+        else
+            this._contentBox.add_child(tileGrid(tiles, this._columns));
+    }
+
+    /**
+     * @param {string | null} folderId
+     */
+    _openFolder(folderId) {
+        this._folderId = folderId;
+        this._render();
+    }
+
+    _renderTab() {
+        if (this._tab === 'apps') {
+            for (const group of groupByCategory(this._apps)) {
+                this._contentBox.add_child(sectionTitle(group.label));
+                this._addRows(group.apps, '');
+            }
+        } else if (this._tab === 'places') {
+            const iconSize = this._options.listIconSize;
+            for (const place of this._catalog.places())
+                this._contentBox.add_child(iconRow(place.icon, place.label, iconSize, () => this._openPlace(place)));
+        } else {
+            this._addGrid(this._catalog.favorites(), 'Anade favoritos desde el dock');
+        }
+    }
+
+    /**
+     * @param {Array<object>} records
+     * @param {string} emptyText - Vacio para no mostrar nada.
+     */
+    _addRows(records, emptyText) {
+        const box = makeBox(true, {style_class: 'wm-app-menu-list'});
+        this._fillRows(records, box, emptyText);
+        this._contentBox.add_child(box);
+    }
+
+    /**
+     * @param {Array<object>} records
+     * @param {string} emptyText
+     */
+    _addGrid(records, emptyText) {
+        if (records.length === 0) {
+            if (emptyText)
+                this._contentBox.add_child(emptyLabel(emptyText));
+            return;
+        }
+        this._contentBox.add_child(this._grid(records));
+    }
+
+    /**
+     * @param {Array<object>} records
+     * @returns {St.BoxLayout}
+     */
+    _grid(records) {
+        return appGrid(records, {
+            columns: this._columns,
+            iconSize: this._gridIconSize,
+            onActivate: record => this._launch(record),
+        });
     }
 }
 
-const LAYOUT_CLASSES = Object.freeze({
-    classic: ClassicLayout,
-    grid: GridLayout,
-    compact: CompactLayout,
-});
+/**
+ * Solo buscador: la lista de resultados crece al escribir, hasta la altura
+ * configurada.
+ */
+class RunnerLayout extends MenuLayout {
+    _build() {
+        const root = super._build();
+        root.set_size(this._options.width, -1);
+        root.add_style_class_name('wm-app-menu-runner');
+        this._resultsView.set_style(`max-height: ${this._options.height}px;`);
+        return root;
+    }
+
+    _buildBrowse() {
+        return new St.Widget({visible: false});
+    }
+
+    _refreshBrowse() {
+        // Sin navegacion: solo hay resultados mientras se escribe.
+    }
+
+    /**
+     * @param {boolean} visible
+     */
+    _showResults(visible) {
+        this._resultsView.visible = visible;
+        this._browse.visible = false;
+    }
+}
 
 /**
  * Factory de disenos.
  *
- * @param {string} name - `classic`, `grid` o `compact`; otro valor usa `classic`.
- * @param {LayoutContext} context
+ * @param {LayoutContext} context - `spec.kind` decide la clase; `overview`
+ *     no tiene menu y no debe llegar aqui.
  * @returns {MenuLayout}
+ * @throws {RangeError} Si se pide el diseno `overview`.
  */
-export function createMenuLayout(name, context) {
-    const LayoutClass = LAYOUT_CLASSES[name] ?? ClassicLayout;
+export function createMenuLayout(context) {
+    if (context.spec.kind === 'overview')
+        throw new RangeError('El diseno overview no tiene menu propio');
+    const LayoutClass = context.spec.kind === 'runner' ? RunnerLayout : ComposedLayout;
     return new LayoutClass(context);
 }

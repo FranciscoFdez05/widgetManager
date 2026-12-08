@@ -1,14 +1,17 @@
 /**
- * Widget de calendario con tres modelos: mes completo con el dia actual
- * resaltado, dia destacado (numero grande con dia de la semana y mes) y
- * semana actual en una fila.
+ * Widget de calendario con cinco modelos: mes completo con el dia actual
+ * resaltado, dia destacado (numero grande con dia de la semana y mes),
+ * semana actual en una fila, progreso del ano (dia del ano y barra) y
+ * proximos dias (hoy y los siguientes, uno por fila).
  */
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 
 import {buildMonthMatrix, weekdayOrder} from '../core/calendarModel.js';
+import {yearProgress} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
@@ -20,6 +23,8 @@ const CHECK_DATE_SECONDS = 60;
 const WEEKEND_DAYS = new Set([0, 6]);
 // Proporcion entre la altura de la tarjeta y el numero del modelo "dia".
 const DAY_FONT_RATIO = 0.45;
+const YEAR_FONT_RATIO = 0.22;
+const STRIP_DAYS = 4;
 
 export class CalendarWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -72,6 +77,10 @@ export class CalendarWidget extends BaseWidget {
             this._renderDay(now);
         else if (this.variant === 'week')
             this._renderWeek(now);
+        else if (this.variant === 'year')
+            this._renderYear(now);
+        else if (this.variant === 'strip')
+            this._renderStrip(now);
         else
             this._renderMonth(now);
     }
@@ -96,6 +105,81 @@ export class CalendarWidget extends BaseWidget {
             style_class: 'wm-calendar-weekday',
             x_align: Clutter.ActorAlign.CENTER,
         }));
+    }
+
+    /**
+     * Dia del ano en grande, barra con lo transcurrido y semana ISO.
+     *
+     * @param {GLib.DateTime} now
+     */
+    _renderYear(now) {
+        const progress = yearProgress(new Date(now.get_year(), now.get_month() - 1, now.get_day_of_month(),
+            now.get_hour(), now.get_minute()));
+        this._title.text = String(now.get_year());
+        this._grid.destroy_all_children();
+        const fontSize = Math.max(22, Math.round(this.size.height * YEAR_FONT_RATIO));
+        this._grid.add_child(new St.Label({
+            text: String(progress.dayOfYear),
+            style_class: 'wm-calendar-big-day',
+            style: `font-size: ${fontSize}px;`,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.END,
+        }));
+        this._grid.add_child(new St.Label({
+            text: `dia de ${progress.daysInYear} - semana ${now.get_week_of_year()}`,
+            style_class: 'wm-calendar-weekday',
+        }));
+
+        const track = new St.Widget({style_class: 'wm-bar-track wm-calendar-year-track',
+            layout_manager: new Clutter.BinLayout(), x_expand: true});
+        // Escalado en X desde la izquierda, como las barras del monitor del
+        // sistema: no hace falta conocer el ancho real de la pista.
+        track.add_child(new St.Widget({
+            style_class: 'wm-bar-fill',
+            style: `background-color: ${this.theme.accentColor};`,
+            x_expand: true,
+            y_expand: true,
+            pivot_point: new Graphene.Point({x: 0, y: 0.5}),
+            scale_x: progress.fraction,
+        }));
+        this._grid.add_child(track);
+        this._grid.add_child(new St.Label({
+            text: `${Math.floor(progress.fraction * 100)} % del ano`,
+            style_class: 'wm-calendar-weekday',
+            x_align: Clutter.ActorAlign.END,
+        }));
+    }
+
+    /**
+     * Hoy y los dias siguientes, uno por fila, con hoy resaltado.
+     *
+     * @param {GLib.DateTime} now
+     */
+    _renderStrip(now) {
+        this._title.text = now.format('%B %Y');
+        this._grid.destroy_all_children();
+        for (let offset = 0; offset < STRIP_DAYS; offset++) {
+            const date = now.add_days(offset);
+            const isToday = offset === 0;
+            const row = makeBox(false, {
+                style_class: 'wm-calendar-strip-day',
+                style: isToday ? `background-color: ${this.theme.accentColor}; color: #ffffff;` : '',
+                x_expand: true,
+                y_expand: true,
+            });
+            row.add_child(new St.Label({
+                text: date.format('%e').trim(),
+                style_class: 'wm-calendar-strip-number',
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            row.add_child(new St.Label({
+                text: isToday ? 'Hoy' : date.format('%A'),
+                style_class: 'wm-calendar-strip-name',
+                x_expand: true,
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            this._grid.add_child(row);
+        }
     }
 
     /**

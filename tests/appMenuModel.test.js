@@ -1,9 +1,11 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 
+import {readFileSync} from 'node:fs';
+
 import {
-    categoryOf, chunk, groupByCategory, normalizeText, parseCategories,
-    readMenuOptions, searchApps, sortApps,
+    categoryOf, chunk, fitGridColumns, groupByCategory, groupByFolders, layoutSpec, MENU_LAYOUT_GROUPS,
+    MENU_LAYOUTS, MENU_REGION_WIDTHS, normalizeText, parseCategories, readMenuOptions, searchApps, sortApps,
 } from '../core/appMenuModel.js';
 
 /**
@@ -138,5 +140,108 @@ describe('opciones del menu', () => {
         const options = readMenuOptions(fakeSettings({...base, 'appmenu-layout': 'x', 'appmenu-position': 'y'}));
         assert.equal(options.layout, 'classic');
         assert.equal(options.position, 'left');
+    });
+});
+
+describe('disenos del menu', () => {
+    const PARTS = new Set(['user', 'favorites', 'places', 'quicklinks', 'session']);
+    const MAINS = new Set(['list', 'grid', 'home', 'sections', 'pinned-list', 'tiles', 'folders', 'tabs']);
+
+    it('tiene los 24 disenos sin repetir, repartidos en grupos', () => {
+        assert.equal(MENU_LAYOUTS.length, 24);
+        assert.equal(new Set(MENU_LAYOUTS).size, MENU_LAYOUTS.length);
+        assert.ok(MENU_LAYOUT_GROUPS.every(group => group.layouts.length > 0));
+    });
+
+    it('coincide con los valores del esquema de ajustes', () => {
+        const schema = readFileSync(new URL('../schemas/org.gnome.shell.extensions.widget-manager.gschema.xml', import.meta.url), 'utf8');
+        const keyBlock = schema.match(/<key name="appmenu-layout"[\s\S]*?<\/key>/)[0];
+        const choices = [...keyBlock.matchAll(/<choice value="([^"]+)"\/>/g)].map(match => match[1]);
+        assert.deepEqual(choices, [...MENU_LAYOUTS]);
+    });
+
+    it('cada diseno tiene una especificacion completa y coherente', () => {
+        for (const id of MENU_LAYOUTS) {
+            const spec = layoutSpec(id);
+            assert.ok(['composed', 'overview', 'runner'].includes(spec.kind), id);
+            assert.ok(['top', 'bottom', 'none'].includes(spec.search), id);
+            assert.ok(MAINS.has(spec.main), id);
+            for (const parts of [spec.header, spec.rail, spec.column, spec.footer].filter(Boolean))
+                assert.ok(parts.every(part => PARTS.has(part)), `${id}: parte desconocida`);
+            if (spec.viewToggle)
+                assert.ok(spec.categories, `${id}: el conmutador necesita categorias`);
+        }
+    });
+
+    it('cada diseno compuesto se distingue de los demas', () => {
+        const composed = MENU_LAYOUTS.filter(id => layoutSpec(id).kind === 'composed');
+        const serialized = composed.map(id => JSON.stringify(layoutSpec(id)));
+        assert.equal(new Set(serialized).size, composed.length);
+    });
+
+    it('usa el clasico si el diseno no existe', () => {
+        assert.deepEqual(layoutSpec('inexistente'), layoutSpec('classic'));
+    });
+
+    it('las especificaciones no se pueden modificar', () => {
+        assert.throws(() => {
+            layoutSpec('grid').main = 'list';
+        }, TypeError);
+    });
+});
+
+describe('columnas de la rejilla', () => {
+    const {padding, rail, column, labelSidebar, iconSidebar, tile} = MENU_REGION_WIDTHS;
+
+    it('sin columnas laterales usa las configuradas si caben', () => {
+        assert.equal(fitGridColumns(layoutSpec('grid'), padding + tile * 10, 6), 6);
+    });
+
+    it('descuenta barra, columna y categorias', () => {
+        const width = 900;
+        assert.equal(fitGridColumns(layoutSpec('rail-grid'), width, 10), Math.floor((width - padding - rail) / tile));
+        assert.equal(fitGridColumns(layoutSpec('header-grid'), width, 10), Math.floor((width - padding - labelSidebar) / tile));
+        assert.equal(fitGridColumns(layoutSpec('raven'), width, 10), Math.floor((width - padding - rail - iconSidebar) / tile));
+        assert.equal(fitGridColumns({...layoutSpec('grid'), column: ['places']}, width, 10),
+            Math.floor((width - padding - column) / tile));
+    });
+
+    it('el mosaico usa la mitad de la zona', () => {
+        assert.equal(fitGridColumns(layoutSpec('rail-list-tiles'), 1000, 10), Math.floor((1000 - padding - rail) / 2 / tile));
+    });
+
+    it('las categorias arriba no restan anchura', () => {
+        assert.equal(fitGridColumns(layoutSpec('dash'), padding + tile * 4, 10), 4);
+    });
+
+    it('nunca baja de una columna', () => {
+        assert.equal(fitGridColumns(layoutSpec('rail-list-tiles'), 100, 6), 1);
+        assert.equal(fitGridColumns(layoutSpec('grid'), 600, 6, 2000), 1);
+    });
+});
+
+describe('carpetas de aplicaciones', () => {
+    const apps = [
+        app('Calculadora', {categories: ['Utility']}),
+        app('Tiempo', {categories: ['Utility']}),
+        app('Firefox', {categories: ['Network']}),
+        app('Discos', {categories: ['System']}),
+    ];
+    const folder = (id, extra) => ({id, name: id, apps: [], categories: [], excludedApps: [], ...extra});
+
+    it('reparte por ids y categorias y deja las sueltas ordenadas', () => {
+        const result = groupByFolders(apps, [
+            folder('Utilidades', {categories: ['Utility'], excludedApps: ['tiempo.desktop']}),
+            folder('Sistema', {apps: ['discos.desktop']}),
+        ]);
+        assert.deepEqual(result.folders.map(item => [item.id, item.apps.map(record => record.name)]),
+            [['Utilidades', ['Calculadora']], ['Sistema', ['Discos']]]);
+        assert.deepEqual(result.loose.map(record => record.name), ['Firefox', 'Tiempo']);
+    });
+
+    it('omite carpetas vacias y funciona sin carpetas', () => {
+        assert.deepEqual(groupByFolders(apps, [folder('Vacia', {apps: ['no-existe.desktop']})]).folders, []);
+        assert.equal(groupByFolders(apps, []).loose.length, apps.length);
+        assert.deepEqual(groupByFolders([], [folder('X', {categories: ['Utility']})]), {folders: [], loose: []});
     });
 });

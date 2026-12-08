@@ -74,7 +74,7 @@ export function buildForecastUrl(place, units) {
     const params = new URLSearchParams({
         latitude: String(place.latitude),
         longitude: String(place.longitude),
-        current: 'temperature_2m,weather_code,is_day',
+        current: 'temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m',
         hourly: 'temperature_2m,weather_code,is_day',
         daily: 'temperature_2m_max,temperature_2m_min',
         timezone: 'auto',
@@ -108,7 +108,9 @@ export function buildForecastPageUrl(place) {
 
 /**
  * @typedef {object} Forecast
- * @property {{temperature: number, code: number, isDay: boolean}} current
+ * @property {{temperature: number, code: number, isDay: boolean, apparentTemperature: number | null,
+ *     humidity: number | null, windSpeed: number | null}} current - Los tres ultimos son
+ *     null si la respuesta no los trae; el viento va en km/h.
  * @property {{max: number, min: number}} today
  * @property {Array<{time: string, temperature: number, code: number, isDay: boolean}>} hourly
  */
@@ -147,8 +149,19 @@ export function parseForecast(json, hourlyCount) {
             temperature: current.temperature_2m,
             code: current.weather_code,
             isDay: current.is_day !== 0,
+            apparentTemperature: finiteOrNull(current.apparent_temperature),
+            humidity: finiteOrNull(current.relative_humidity_2m),
+            windSpeed: finiteOrNull(current.wind_speed_10m),
         },
         today: {max: daily.temperature_2m_max[0], min: daily.temperature_2m_min[0]},
         hourly: hours,
     };
+}
+
+/**
+ * @param {unknown} value
+ * @returns {number | null}
+ */
+function finiteOrNull(value) {
+    return Number.isFinite(value) ? value : null;
 }

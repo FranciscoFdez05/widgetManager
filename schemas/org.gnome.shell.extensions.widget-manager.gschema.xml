@@ -181,6 +181,25 @@
       <default>false</default>
       <summary>Sombra en modo bloque</summary>
     </key>
+    <key name="topbar-island-items" type="as">
+      <default>[]</default>
+      <summary>Elementos de la barra con fondo propio (isla)</summary>
+      <description>Valores: appMenu, activities, clock, keyboard, a11y, quickSettings.</description>
+    </key>
+    <key name="topbar-island-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Color de fondo de las islas</summary>
+    </key>
+    <key name="topbar-island-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.15</default>
+      <summary>Opacidad del fondo de las islas</summary>
+    </key>
+    <key name="topbar-island-radius" type="i">
+      <range min="0" max="99"/>
+      <default>99</default>
+      <summary>Radio de las esquinas de las islas (99 = pildora)</summary>
+    </key>
     <key name="topbar-dynamic-opacity" type="b">
       <default>false</default>
       <summary>Cambiar la opacidad cuando una ventana toca la barra</summary>
@@ -199,11 +218,33 @@
     <key name="appmenu-layout" type="s">
       <choices>
         <choice value="classic"/>
+        <choice value="sidebar-places"/>
+        <choice value="categories-right"/>
+        <choice value="categories-hover"/>
+        <choice value="rail-categories"/>
+        <choice value="header-categories"/>
         <choice value="grid"/>
+        <choice value="pinned-list"/>
+        <choice value="header-grid"/>
+        <choice value="rail-grid"/>
+        <choice value="tabs"/>
+        <choice value="folders"/>
+        <choice value="two-column"/>
+        <choice value="sleek"/>
+        <choice value="icon-categories"/>
+        <choice value="dash"/>
+        <choice value="rail-list-tiles"/>
+        <choice value="zest"/>
+        <choice value="centered-grid"/>
+        <choice value="paged-grid"/>
+        <choice value="overview"/>
+        <choice value="runner"/>
+        <choice value="raven"/>
         <choice value="compact"/>
       </choices>
       <default>'classic'</default>
       <summary>Diseno del menu</summary>
+      <description>Cada valor describe que partes lleva el menu; ver layoutSpec en core/appMenuModel.js. 'overview' abre la cuadricula de aplicaciones de GNOME y 'runner' es solo un buscador.</description>
     </key>
     <key name="appmenu-position" type="s">
       <choices>

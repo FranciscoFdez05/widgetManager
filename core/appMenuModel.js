@@ -5,26 +5,166 @@
  * keywords, description}` para poder probarse sin GNOME Shell.
  */
 
+/**
+ * Disenos agrupados como en la galeria de preferencias. Los grupos siguen
+ * la clasificacion de ArcMenu, del que solo se toma la idea de cada diseno.
+ */
+export const MENU_LAYOUT_GROUPS = Object.freeze([
+    {id: 'traditional', label: 'Tradicionales',
+        layouts: ['classic', 'sidebar-places', 'categories-right', 'categories-hover', 'rail-categories', 'header-categories']},
+    {id: 'modern', label: 'Modernos',
+        layouts: ['grid', 'pinned-list', 'header-grid', 'rail-grid', 'tabs', 'folders', 'two-column', 'sleek',
+            'icon-categories', 'dash', 'rail-list-tiles', 'zest']},
+    {id: 'touch', label: 'Tactiles', layouts: ['centered-grid', 'paged-grid']},
+    {id: 'launcher', label: 'Lanzadores', layouts: ['overview', 'runner']},
+    {id: 'alternative', label: 'Alternativos', layouts: ['raven', 'compact']},
+]);
+
 /** Disenos de menu disponibles (los usa tambien el esquema de ajustes). */
-export const MENU_LAYOUTS = Object.freeze(['classic', 'grid', 'compact']);
+export const MENU_LAYOUTS = Object.freeze(MENU_LAYOUT_GROUPS.flatMap(group => group.layouts));
+
+/**
+ * @typedef {'user' | 'favorites' | 'places' | 'quicklinks' | 'session'} MenuPart
+ *
+ * @typedef {object} MenuLayoutSpec
+ * @property {'composed' | 'overview' | 'runner'} kind - `overview` no abre menu
+ *     propio; `runner` es solo un buscador.
+ * @property {'top' | 'bottom' | 'none'} search - Sitio del buscador.
+ * @property {Array<MenuPart> | null} header - Cabecera sobre el buscador.
+ * @property {Array<MenuPart> | null} rail - Barra de iconos a la izquierda.
+ * @property {{side: 'left' | 'right' | 'top', style: 'label' | 'icon', hover: boolean} | null} categories
+ * @property {'list' | 'grid' | 'home' | 'sections' | 'pinned-list' | 'tiles' | 'folders' | 'tabs'} main -
+ *     Con categorias, `list` y `grid` muestran la categoria elegida; sin
+ *     ellas, todas las aplicaciones.
+ * @property {Array<MenuPart> | null} column - Columna a la derecha.
+ * @property {Array<MenuPart> | null} footer - Barra inferior.
+ * @property {boolean} viewToggle - Botones para alternar rejilla y categorias.
+ * @property {boolean} largeIcons - Iconos de rejilla un 50 % mayores.
+ * @property {'menu' | 'side' | 'centered'} geometry - `side` ocupa toda la
+ *     altura; `centered` se abre en el centro de la barra.
+ */
+
+/** @type {MenuLayoutSpec} */
+const BASE_SPEC = Object.freeze({
+    kind: 'composed',
+    search: 'top',
+    header: null,
+    rail: null,
+    categories: null,
+    main: 'list',
+    column: null,
+    footer: ['user', 'quicklinks', 'session'],
+    viewToggle: false,
+    largeIcons: false,
+    geometry: 'menu',
+});
+
+const LEFT_LABELS = Object.freeze({side: 'left', style: 'label', hover: false});
+const LEFT_ICONS = Object.freeze({side: 'left', style: 'icon', hover: false});
+const RIGHT_LABELS = Object.freeze({side: 'right', style: 'label', hover: false});
+
+/**
+ * Lo que cambia cada diseno respecto a BASE_SPEC. Las equivalencias con
+ * ArcMenu estan en el README.
+ */
+const LAYOUT_OVERRIDES = Object.freeze({
+    'classic': {categories: LEFT_LABELS},
+    'sidebar-places': {categories: LEFT_LABELS, column: ['user', 'places', 'quicklinks'], footer: ['session']},
+    'categories-right': {categories: RIGHT_LABELS, footer: ['user', 'session']},
+    'categories-hover': {search: 'none', categories: {...LEFT_LABELS, hover: true}, footer: null},
+    'rail-categories': {rail: ['favorites', 'session'], categories: LEFT_LABELS, footer: null},
+    'header-categories': {header: ['user', 'quicklinks', 'session'], categories: RIGHT_LABELS, footer: null},
+    'grid': {main: 'home'},
+    'pinned-list': {header: ['user'], main: 'home', footer: ['quicklinks', 'session']},
+    'header-grid': {header: ['user', 'session'], categories: LEFT_LABELS, main: 'grid', footer: null},
+    'rail-grid': {rail: ['user', 'places', 'quicklinks', 'session'], main: 'home', footer: null},
+    'tabs': {header: ['user'], main: 'tabs', footer: ['quicklinks', 'session']},
+    'folders': {main: 'folders', footer: ['session']},
+    'two-column': {search: 'bottom', main: 'pinned-list', column: ['user', 'places', 'quicklinks', 'session'], footer: null},
+    'sleek': {header: ['user'], column: ['places'], footer: ['quicklinks', 'session']},
+    'icon-categories': {categories: LEFT_ICONS},
+    'dash': {categories: {side: 'top', style: 'label', hover: false}, main: 'grid', footer: ['quicklinks', 'session']},
+    'rail-list-tiles': {rail: ['user', 'places', 'quicklinks', 'session'], main: 'tiles', footer: null},
+    'zest': {search: 'bottom', main: 'home', footer: ['user', 'session']},
+    'centered-grid': {main: 'grid', largeIcons: true, footer: null},
+    'paged-grid': {categories: LEFT_LABELS, main: 'grid', viewToggle: true, footer: null},
+    'overview': {kind: 'overview', footer: null},
+    'runner': {kind: 'runner', footer: null, geometry: 'centered'},
+    'raven': {rail: ['user', 'quicklinks', 'session'], categories: LEFT_ICONS, main: 'grid', footer: null, geometry: 'side'},
+    'compact': {main: 'sections'},
+});
+
+/**
+ * @param {string} layoutId
+ * @returns {MenuLayoutSpec} Especificacion completa; la de `classic` si el
+ *     id no existe.
+ */
+export function layoutSpec(layoutId) {
+    const overrides = LAYOUT_OVERRIDES[layoutId] ?? LAYOUT_OVERRIDES.classic;
+    return Object.freeze({...BASE_SPEC, ...overrides});
+}
+
+/** Anchuras en pixeles de las columnas fijas (coinciden con stylesheet.css). */
+export const MENU_REGION_WIDTHS = Object.freeze({
+    rail: 57,
+    labelSidebar: 178,
+    iconSidebar: 52,
+    column: 197,
+    padding: 32,
+    tile: 96,
+});
+
+/**
+ * Columnas de rejilla que caben en la zona principal de un diseno, sin
+ * pasar de las configuradas.
+ *
+ * @param {MenuLayoutSpec} spec
+ * @param {number} menuWidth
+ * @param {number} maxColumns - Columnas elegidas en preferencias.
+ * @param {number} [tileWidth]
+ * @returns {number} Al menos 1.
+ */
+export function fitGridColumns(spec, menuWidth, maxColumns, tileWidth = MENU_REGION_WIDTHS.tile) {
+    let available = menuWidth - MENU_REGION_WIDTHS.padding;
+    if (spec.rail)
+        available -= MENU_REGION_WIDTHS.rail;
+    if (spec.column)
+        available -= MENU_REGION_WIDTHS.column;
+    if (spec.categories && spec.categories.side !== 'top')
+        available -= spec.categories.style === 'icon' ? MENU_REGION_WIDTHS.iconSidebar : MENU_REGION_WIDTHS.labelSidebar;
+    // En el mosaico la rejilla comparte la zona con la lista.
+    if (spec.main === 'tiles')
+        available /= 2;
+    return Math.max(1, Math.min(maxColumns, Math.floor(available / tileWidth)));
+}
 
 /**
  * Categorias del menu en orden de aparicion. Cada una agrupa varias
  * categorias de freedesktop; una aplicacion va a la primera que coincida.
+ * `icons` son alternativas del tema: se usa la primera que exista.
  */
 export const MENU_CATEGORIES = Object.freeze([
-    {id: 'internet', label: 'Internet', xdg: ['Network', 'WebBrowser', 'Email', 'Chat']},
-    {id: 'office', label: 'Oficina', xdg: ['Office']},
-    {id: 'development', label: 'Desarrollo', xdg: ['Development']},
-    {id: 'graphics', label: 'Graficos', xdg: ['Graphics']},
-    {id: 'multimedia', label: 'Multimedia', xdg: ['AudioVideo', 'Audio', 'Video']},
-    {id: 'games', label: 'Juegos', xdg: ['Game']},
-    {id: 'education', label: 'Educacion', xdg: ['Education', 'Science']},
-    {id: 'system', label: 'Sistema', xdg: ['System', 'Settings']},
-    {id: 'utilities', label: 'Utilidades', xdg: ['Utility', 'Accessories']},
+    {id: 'internet', label: 'Internet', xdg: ['Network', 'WebBrowser', 'Email', 'Chat'],
+        icons: ['web-browser-symbolic', 'applications-internet-symbolic']},
+    {id: 'office', label: 'Oficina', xdg: ['Office'], icons: ['x-office-document-symbolic', 'applications-office-symbolic']},
+    {id: 'development', label: 'Desarrollo', xdg: ['Development'],
+        icons: ['applications-engineering-symbolic', 'utilities-terminal-symbolic']},
+    {id: 'graphics', label: 'Graficos', xdg: ['Graphics'], icons: ['applications-graphics-symbolic', 'image-x-generic-symbolic']},
+    {id: 'multimedia', label: 'Multimedia', xdg: ['AudioVideo', 'Audio', 'Video'],
+        icons: ['applications-multimedia-symbolic', 'audio-x-generic-symbolic']},
+    {id: 'games', label: 'Juegos', xdg: ['Game'], icons: ['applications-games-symbolic', 'input-gaming-symbolic']},
+    {id: 'education', label: 'Educacion', xdg: ['Education', 'Science'],
+        icons: ['applications-science-symbolic', 'accessories-dictionary-symbolic']},
+    {id: 'system', label: 'Sistema', xdg: ['System', 'Settings'],
+        icons: ['applications-system-symbolic', 'preferences-system-symbolic']},
+    {id: 'utilities', label: 'Utilidades', xdg: ['Utility', 'Accessories'],
+        icons: ['applications-utilities-symbolic', 'applications-accessories-symbolic']},
 ]);
 
-export const OTHER_CATEGORY = Object.freeze({id: 'other', label: 'Otros'});
+export const OTHER_CATEGORY = Object.freeze({id: 'other', label: 'Otros', icons: ['applications-other-symbolic']});
+
+/** Icono de respaldo de todas las categorias. */
+export const GENERIC_CATEGORY_ICON = 'view-app-grid-symbolic';
 
 /** Maximo de resultados de busqueda por defecto. */
 export const DEFAULT_SEARCH_LIMIT = 30;
@@ -98,8 +238,41 @@ export function groupByCategory(apps) {
         buckets.get(categoryOf(app.categories)).push(app);
 
     return [...MENU_CATEGORIES, OTHER_CATEGORY]
-        .map(({id, label}) => ({id, label, apps: sortApps(buckets.get(id))}))
+        .map(({id, label, icons}) => ({id, label, icons, apps: sortApps(buckets.get(id))}))
         .filter(group => group.apps.length > 0);
+}
+
+/**
+ * @typedef {object} AppFolderDefinition
+ * @property {string} id
+ * @property {string} name - Nombre ya traducido.
+ * @property {Array<string>} apps - Ids de .desktop incluidos expresamente.
+ * @property {Array<string>} categories - Categorias freedesktop que tambien entran.
+ * @property {Array<string>} excludedApps
+ */
+
+/**
+ * Reparte las aplicaciones entre las carpetas de GNOME (las mismas reglas
+ * que la cuadricula de aplicaciones: ids, categorias y exclusiones) y deja
+ * fuera de ellas las que no entran en ninguna.
+ *
+ * @param {Array<AppRecord>} apps
+ * @param {Array<AppFolderDefinition>} folders
+ * @returns {{folders: Array<{id: string, name: string, apps: Array<AppRecord>}>, loose: Array<AppRecord>}}
+ *     Carpetas no vacias en su orden y sueltas ordenadas por nombre.
+ */
+export function groupByFolders(apps, folders) {
+    const inFolder = new Set();
+    const filled = folders.map(folder => {
+        const explicit = new Set(folder.apps);
+        const categories = new Set(folder.categories);
+        const excluded = new Set(folder.excludedApps);
+        const members = apps.filter(app => !excluded.has(app.id) &&
+            (explicit.has(app.id) || app.categories.some(name => categories.has(name))));
+        members.forEach(app => inFolder.add(app.id));
+        return {id: folder.id, name: folder.name, apps: sortApps(members)};
+    }).filter(folder => folder.apps.length > 0);
+    return {folders: filled, loose: sortApps(apps.filter(app => !inFolder.has(app.id)))};
 }
 
 /**

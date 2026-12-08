@@ -10,7 +10,9 @@
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {buildPanelBoxStyle, buildPanelStyle, readPanelOptions} from '../core/shellStyles.js';
+import {
+    buildIslandStyle, buildPanelBoxStyle, buildPanelStyle, readIslandOptions, readPanelOptions,
+} from '../core/shellStyles.js';
 import {WindowOverlapWatcher} from './windowOverlapWatcher.js';
 
 /** Elementos de Main.panel.statusArea que se pueden ocultar, por clave de ajustes. */
@@ -22,6 +24,19 @@ const TOGGLEABLE_ITEMS = Object.freeze({
     'topbar-show-a11y': 'a11y',
 });
 
+/**
+ * Elementos con isla y su nombre en Main.panel.statusArea. El menu de
+ * aplicaciones no esta: su boton se recrea a menudo y AppMenuController
+ * le aplica la isla al crearlo.
+ */
+const ISLAND_STATUS_AREA = Object.freeze({
+    activities: 'activities',
+    clock: 'dateMenu',
+    keyboard: 'keyboard',
+    a11y: 'a11y',
+    quickSettings: 'quickSettings',
+});
+
 export class TopBarController {
     /**
      * @param {object} settings - Gio.Settings de la extension.
@@ -29,6 +44,8 @@ export class TopBarController {
     constructor(settings) {
         this._settings = settings;
         this._hiddenActors = new Set();
+        /** @type {Map<St.Widget, string | null>} Estilo original de cada boton con isla. */
+        this._islandOriginals = new Map();
         this._clockOrigin = null;
         this._styleOverridden = false;
         this._originalStyle = null;
@@ -68,6 +85,19 @@ export class TopBarController {
         this._applyBackground();
         this._applyVisibility();
         this._applyClockPosition();
+        this._applyIslands();
+    }
+
+    _applyIslands() {
+        const options = readIslandOptions(this._settings);
+        const style = buildIslandStyle(options);
+        for (const item of options.items) {
+            const button = Main.panel.statusArea[ISLAND_STATUS_AREA[item]];
+            if (!button)
+                continue;
+            this._islandOriginals.set(button, button.get_style());
+            button.set_style(style);
+        }
     }
 
     _applyBackground() {
@@ -126,6 +156,10 @@ export class TopBarController {
             Main.layoutManager.panelBox.set_style(this._originalBoxStyle);
             this._styleOverridden = false;
         }
+
+        for (const [button, style] of this._islandOriginals)
+            button.set_style(style);
+        this._islandOriginals.clear();
 
         for (const actor of this._hiddenActors)
             actor.show();

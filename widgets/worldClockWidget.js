@@ -3,7 +3,9 @@
  * Pulsar la tarjeta abre GNOME Relojes (o la aplicacion configurada).
  *
  * Modelos: lista (una fila por zona), columnas (una columna por zona con
- * la hora grande) y analogicos (una esfera por zona).
+ * la hora grande), analogicos (una esfera por zona), principal (la primera
+ * zona en grande y el resto en filas) y dia y noche (lista con un icono de
+ * sol o luna segun la hora de cada zona).
  */
 
 import Clutter from 'gi://Clutter';
@@ -11,13 +13,16 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import {clockHandAngles} from '../core/widgetGraphics.js';
-import {dayOffsetLabel, parseZoneList, zoneLabel} from '../core/worldClock.js';
+import {dayOffsetLabel, isDaytime, parseZoneList, zoneLabel} from '../core/worldClock.js';
 import {makeBox} from '../shell/compat.js';
 import {createDrawingArea, drawClockFace} from '../shell/drawing.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
 const REFRESH_SECONDS = 15;
+const PRIMARY_FONT_RATIO = 0.24;
+const DAY_ICON = 'weather-clear-symbolic';
+const NIGHT_ICON = 'weather-clear-night-symbolic';
 
 export class WorldClockWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -33,10 +38,15 @@ export class WorldClockWidget extends BaseWidget {
                 continue;
             const offset = new St.Label({style_class: 'wm-world-offset', style: `color: ${this.theme.accentColor};`,
                 x_align: isList ? Clutter.ActorAlign.FILL : Clutter.ActorAlign.CENTER});
-            const record = {timeZone, offset, time: null, face: null, angles: clockHandAngles(0, 0, 0)};
-            root.add_child(isList
-                ? this._buildListRow(zoneId, record)
-                : this._buildColumn(zoneId, record));
+            const record = {timeZone, offset, time: null, face: null, icon: null, angles: clockHandAngles(0, 0, 0)};
+            let child;
+            if (!isList)
+                child = this._buildColumn(zoneId, record);
+            else if (this.variant === 'primary' && this._rows.length === 0)
+                child = this._buildPrimary(zoneId, record);
+            else
+                child = this._buildListRow(zoneId, record);
+            root.add_child(child);
             this._rows.push(record);
         }
         if (this._rows.length === 0)
@@ -51,11 +61,36 @@ export class WorldClockWidget extends BaseWidget {
      */
     _buildListRow(zoneId, record) {
         const row = makeBox(false, {x_expand: true, style_class: 'wm-world-row'});
+        if (this.variant === 'daynight') {
+            record.icon = new St.Icon({icon_name: DAY_ICON, icon_size: 16, style_class: 'wm-world-icon',
+                y_align: Clutter.ActorAlign.CENTER});
+            row.add_child(record.icon);
+        }
         row.add_child(new St.Label({text: zoneLabel(zoneId), style_class: 'wm-world-city', x_expand: true}));
         record.time = new St.Label({style_class: 'wm-world-time'});
         row.add_child(record.offset);
         row.add_child(record.time);
         return row;
+    }
+
+    /**
+     * Zona principal: hora grande con la ciudad y el desfase debajo.
+     *
+     * @param {string} zoneId
+     * @param {object} record - Se completa con la etiqueta de la hora.
+     * @returns {St.BoxLayout}
+     */
+    _buildPrimary(zoneId, record) {
+        const box = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-world-primary'});
+        const fontSize = Math.max(22, Math.round(this.size.height * PRIMARY_FONT_RATIO));
+        record.time = new St.Label({style_class: 'wm-world-time', style: `font-size: ${fontSize}px;`});
+        const caption = makeBox(false, {x_expand: true});
+        caption.add_child(new St.Label({text: zoneLabel(zoneId), style_class: 'wm-world-city',
+            style: `color: ${this.theme.accentColor};`}));
+        caption.add_child(record.offset);
+        box.add_child(record.time);
+        box.add_child(caption);
+        return box;
     }
 
     /**
@@ -110,6 +145,11 @@ export class WorldClockWidget extends BaseWidget {
             const now = GLib.DateTime.new_now(record.timeZone);
             if (record.time)
                 record.time.text = now.format(format);
+            if (record.icon) {
+                const daytime = isDaytime(now.get_hour());
+                record.icon.icon_name = daytime ? DAY_ICON : NIGHT_ICON;
+                record.icon.style = daytime ? `color: ${this.theme.accentColor};` : '';
+            }
             if (record.face) {
                 record.angles = clockHandAngles(now.get_hour(), now.get_minute(), now.get_second());
                 record.face.queue_repaint();

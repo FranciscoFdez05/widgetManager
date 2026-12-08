@@ -36,3 +36,17 @@ export function dayOffsetLabel(zoneDate, localDate) {
         return '';
     return zoneDate > localDate ? '+1' : '-1';
 }
+
+// Franja que se considera de dia para el icono del modelo "Dia y noche".
+// Es una aproximacion fija: la salida y puesta real dependen de la latitud,
+// que el reloj mundial no conoce.
+const DAY_START_HOUR = 7;
+const NIGHT_START_HOUR = 20;
+
+/**
+ * @param {number} hour - Hora local de la zona, 0..23.
+ * @returns {boolean} True entre las 7:00 y las 19:59.
+ */
+export function isDaytime(hour) {
+    return hour >= DAY_START_HOUR && hour < NIGHT_START_HOUR;
+}

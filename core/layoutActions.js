@@ -15,7 +15,7 @@ import {
     SIZE_PRESETS,
 } from './gridEngine.js';
 import {addWidget, createWidgetEntry, removeWidget, replaceWidgets, updateWidget} from './layoutModel.js';
-import {getWidgetType} from './widgetCatalog.js';
+import {getWidgetType, resolveVariant} from './widgetCatalog.js';
 
 /** Acciones globales disponibles en preferencias. */
 export const GLOBAL_ACTIONS = Object.freeze({
@@ -170,14 +170,15 @@ export function moveWidget(layout, widgetId, cell, cols, rows) {
  * @param {number} cols
  * @param {number} rows
  * @param {() => string} [makeId]
+ * @param {string} [variant] - Modelo inicial; si no existe para el tipo, el de por defecto.
  * @returns {{layout: import('./layoutModel.js').Layout, added: boolean}}
  */
-export function addWidgetInFreeSlot(layout, type, cols, rows, makeId) {
+export function addWidgetInFreeSlot(layout, type, cols, rows, makeId, variant) {
     const entry = createWidgetEntry(type, {col: 0, row: 0}, makeId);
     const slot = findFreeSlot(entry, layout.widgets, cols, rows);
     if (!slot)
         return {layout, added: false};
-    return {layout: addWidget(layout, {...entry, ...slot}), added: true};
+    return {layout: addWidget(layout, {...entry, ...slot, variant: resolveVariant(type, variant)}), added: true};
 }
 
 /**

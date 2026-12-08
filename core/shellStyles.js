@@ -111,6 +111,63 @@ export function isTouchingPanel(rect, panelBottom, threshold = PANEL_TOUCH_THRES
 }
 
 /**
+ * Elementos de la barra que pueden llevar fondo propio ("isla"). Los
+ * valores coinciden con los de `PreviewItem` en core/panelPreview.js.
+ */
+export const ISLAND_ITEMS = Object.freeze(['appMenu', 'activities', 'clock', 'keyboard', 'a11y', 'quickSettings']);
+
+/**
+ * @typedef {object} IslandOptions
+ * @property {Set<string>} items - Elementos con isla, solo valores de ISLAND_ITEMS.
+ * @property {string} color - `#rrggbb`.
+ * @property {number} opacity - 0..1.
+ * @property {number} radius - Pixeles.
+ */
+
+/**
+ * @param {object} settings - Gio.Settings o doble con get_strv/get_string/get_double/get_int.
+ * @returns {IslandOptions}
+ */
+export function readIslandOptions(settings) {
+    const items = settings.get_strv('topbar-island-items').filter(item => ISLAND_ITEMS.includes(item));
+    return {
+        items: new Set(items),
+        color: normalizeHex(settings.get_string('topbar-island-color'), '#ffffff'),
+        opacity: settings.get_double('topbar-island-opacity'),
+        radius: settings.get_int('topbar-island-radius'),
+    };
+}
+
+/**
+ * CSS en linea del fondo de una isla. Vale tanto para St como para GTK.
+ *
+ * @param {IslandOptions} options
+ * @returns {string}
+ */
+export function buildIslandStyle(options) {
+    return `background-color: ${hexToRgba(options.color, options.opacity)}; ` +
+        `border-radius: ${Math.round(options.radius)}px;`;
+}
+
+/**
+ * Lista de islas con un elemento anadido o quitado, en el orden canonico
+ * de ISLAND_ITEMS para que el valor guardado sea estable.
+ *
+ * @param {Array<string>} current - Valor actual de `topbar-island-items`.
+ * @param {string} item
+ * @param {boolean} enabled
+ * @returns {Array<string>}
+ */
+export function toggleIslandItem(current, item, enabled) {
+    const items = new Set(current);
+    if (enabled)
+        items.add(item);
+    else
+        items.delete(item);
+    return ISLAND_ITEMS.filter(candidate => items.has(candidate));
+}
+
+/**
  * @typedef {object} MenuTheme
  * @property {string} backgroundColor - `#rrggbb`.
  * @property {number} opacity - 0..1.

@@ -2,8 +2,8 @@ import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    buildMenuStyle, buildPanelBoxStyle, buildPanelStyle, effectivePanelOpacity,
-    isTouchingPanel, readMenuTheme, readPanelOptions,
+    buildIslandStyle, buildMenuStyle, buildPanelBoxStyle, buildPanelStyle, effectivePanelOpacity,
+    isTouchingPanel, readIslandOptions, readMenuTheme, readPanelOptions, toggleIslandItem,
 } from '../core/shellStyles.js';
 
 const PANEL_SETTINGS = {
@@ -76,5 +76,34 @@ describe('menu de aplicaciones', () => {
         }));
         assert.equal(theme.foregroundColor, '#ffffff');
         assert.equal(buildMenuStyle(theme), 'background-color: rgba(0, 0, 0, 0.5); color: #ffffff; border-radius: 16px;');
+    });
+});
+
+describe('islas de la barra', () => {
+    const islandSettings = values => ({
+        get_strv: () => values.items,
+        get_string: () => values.color,
+        get_double: () => values.opacity,
+        get_int: () => values.radius,
+    });
+
+    it('lee las islas, descarta elementos desconocidos y corrige el color', () => {
+        const options = readIslandOptions(islandSettings({
+            items: ['clock', 'raro', 'quickSettings'], color: 'mal', opacity: 0.15, radius: 99,
+        }));
+        assert.deepEqual([...options.items], ['clock', 'quickSettings']);
+        assert.equal(options.color, '#ffffff');
+    });
+
+    it('genera el estilo de la isla', () => {
+        const options = readIslandOptions(islandSettings({items: [], color: '#000000', opacity: 0.5, radius: 12.4}));
+        assert.equal(buildIslandStyle(options), 'background-color: rgba(0, 0, 0, 0.5); border-radius: 12px;');
+    });
+
+    it('anade y quita elementos manteniendo el orden canonico sin duplicados', () => {
+        assert.deepEqual(toggleIslandItem(['quickSettings'], 'clock', true), ['clock', 'quickSettings']);
+        assert.deepEqual(toggleIslandItem(['clock'], 'clock', true), ['clock']);
+        assert.deepEqual(toggleIslandItem(['clock', 'quickSettings'], 'clock', false), ['quickSettings']);
+        assert.deepEqual(toggleIslandItem([], 'clock', false), []);
     });
 });

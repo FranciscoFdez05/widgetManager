@@ -9,13 +9,18 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {readMenuOptions} from '../../core/appMenuModel.js';
-import {readMenuTheme} from '../../core/shellStyles.js';
+import {buildIslandStyle, readIslandOptions, readMenuTheme} from '../../core/shellStyles.js';
 import {AppCatalog} from './appCatalog.js';
 import {AppMenuButton} from './appMenuButton.js';
 
 /** Nombre del boton en Main.panel.statusArea. */
 const STATUS_AREA_ROLE = 'widget-manager-app-menu';
 const TOGGLE_KEYBINDING = 'appmenu-toggle';
+/** Valor del menu en `topbar-island-items`. */
+const ISLAND_ITEM = 'appMenu';
+/** Claves de la barra que cambian la isla del boton. */
+const ISLAND_KEYS = new Set(['topbar-enabled', 'topbar-island-items', 'topbar-island-color',
+    'topbar-island-opacity', 'topbar-island-radius']);
 
 export class AppMenuController {
     /**
@@ -35,6 +40,8 @@ export class AppMenuController {
             // El atajo lo gestiona la propia shell al cambiar la clave.
             if (key.startsWith('appmenu-') && key !== TOGGLE_KEYBINDING)
                 this._rebuild();
+            else if (ISLAND_KEYS.has(key))
+                this._applyIsland();
         });
         this._rebuild();
     }
@@ -61,14 +68,27 @@ export class AppMenuController {
             theme: readMenuTheme(this._settings),
         });
         Main.panel.addToStatusArea(STATUS_AREA_ROLE, this._button, 0, options.position);
+        this._applyIsland();
 
         Main.wm.addKeybinding(
             TOGGLE_KEYBINDING,
             this._settings,
             Meta.KeyBindingFlags.NONE,
             Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
-            () => this._button?.menu.toggle());
+            () => this._button?.toggle());
         this._keybindingAdded = true;
+    }
+
+    /**
+     * La isla depende de los ajustes de la barra: sin personalizarla, el
+     * boton conserva el estilo del tema como el resto de elementos.
+     */
+    _applyIsland() {
+        if (!this._button)
+            return;
+        const options = readIslandOptions(this._settings);
+        const enabled = this._settings.get_boolean('topbar-enabled') && options.items.has(ISLAND_ITEM);
+        this._button.set_style(enabled ? buildIslandStyle(options) : null);
     }
 
     _removeButton() {

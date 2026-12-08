@@ -15,7 +15,7 @@ import {
     PreviewItem, buildPreviewBarDeclarations, buildPreviewLayout, clockFormat,
     previewBarMargin, readPreviewContent,
 } from '../core/panelPreview.js';
-import {readPanelOptions} from '../core/shellStyles.js';
+import {buildIslandStyle, readIslandOptions, readPanelOptions} from '../core/shellStyles.js';
 
 const INTERFACE_SCHEMA_ID = 'org.gnome.desktop.interface';
 const SCREEN_HEIGHT = 150;
@@ -63,6 +63,7 @@ export class TopBarPreview {
         this._interfaceHandlerId = 0;
         this._clockSourceId = 0;
         this._clockLabels = [];
+        this._islandItems = new Set();
         this._cssProvider = new Gtk.CssProvider();
 
         this.widget = this._buildScreen();
@@ -170,8 +171,12 @@ export class TopBarPreview {
         const options = customized ? readPanelOptions(this._settings) : null;
         const windowTouching = this._windowShown;
 
+        // Las islas, como en la shell, solo se aplican con la barra personalizada.
+        const islands = customized ? readIslandOptions(this._settings) : null;
+        this._islandItems = islands?.items ?? new Set();
+        const islandCss = islands ? `.wm-tb-island { ${buildIslandStyle(islands)} }` : '';
         this._cssProvider.load_from_string(
-            `${STATIC_CSS}\n.wm-tb-bar { ${buildPreviewBarDeclarations(options, windowTouching)} }`);
+            `${STATIC_CSS}\n.wm-tb-bar { ${buildPreviewBarDeclarations(options, windowTouching)} }\n${islandCss}`);
 
         const margin = previewBarMargin(options);
         this._bar.margin_top = margin;
@@ -202,7 +207,8 @@ export class TopBarPreview {
      * @returns {Gtk.Widget}
      */
     _buildItem(item) {
-        const box = new Gtk.Box({spacing: 8, css_classes: ['wm-tb-item'], valign: Gtk.Align.CENTER});
+        const cssClasses = this._islandItems.has(item) ? ['wm-tb-item', 'wm-tb-island'] : ['wm-tb-item'];
+        const box = new Gtk.Box({spacing: 8, css_classes: cssClasses, valign: Gtk.Align.CENTER});
         switch (item) {
         case PreviewItem.ACTIVITIES:
             box.spacing = 4;

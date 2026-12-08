@@ -11,6 +11,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {toggleIslandItem} from '../core/shellStyles.js';
 import {choiceRow, colorRow, group, spinRow, switchRow} from './rows.js';
 import {TopBarPreview} from './topBarPreview.js';
 
@@ -32,6 +33,16 @@ const SYSTEM_CLOCK_SWITCHES = [
     ['clock-show-seconds', 'Segundos'],
 ];
 
+/** Elementos que pueden llevar isla, en el orden en que aparecen en la barra. */
+const ISLAND_CHOICES = [
+    ['appMenu', 'Menu de aplicaciones'],
+    ['activities', 'Actividades'],
+    ['clock', 'Reloj'],
+    ['a11y', 'Accesibilidad'],
+    ['keyboard', 'Distribucion de teclado'],
+    ['quickSettings', 'Ajustes rapidos', 'Red, sonido, bateria y apagado en una sola pildora'],
+];
+
 const PERCENT_SLIDER_WIDTH = 220;
 
 /**
@@ -49,11 +60,12 @@ export function buildTopBarPage(settings) {
     const shapeGroup = buildShapeGroup(settings);
     const floatingGroup = buildFloatingGroup(settings);
     const backgroundGroup = buildBackgroundGroup(settings);
-    for (const dependent of [contentGroup, shapeGroup, floatingGroup, backgroundGroup])
+    const islandGroup = buildIslandGroup(settings);
+    for (const dependent of [contentGroup, shapeGroup, floatingGroup, backgroundGroup, islandGroup])
         page.add(dependent);
 
     // Sin personalizar, la extension no toca la barra: el resto no aplica.
-    for (const dependent of [contentGroup.customRows, shapeGroup, floatingGroup, backgroundGroup].flat())
+    for (const dependent of [contentGroup.customRows, shapeGroup, floatingGroup, backgroundGroup, islandGroup].flat())
         settings.bind('topbar-enabled', dependent, 'sensitive', Gio.SettingsBindFlags.GET);
     syncWhen(settings, ['topbar-style'], () => {
         floatingGroup.visible = settings.get_string('topbar-style') === 'floating';
@@ -202,6 +214,53 @@ function buildBackgroundGroup(settings) {
     dynamicRow.add_row(percentRow(settings, 'topbar-window-opacity', 'Opacidad con una ventana'));
     backgroundGroup.add(dynamicRow);
     return backgroundGroup;
+}
+
+/**
+ * Grupo "Islas": fondo propio por elemento. Con la barra transparente los
+ * elementos con isla quedan como pildoras flotando y el resto sin fondo.
+ *
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildIslandGroup(settings) {
+    const islandGroup = group('Islas',
+        'Fondo propio para cada elemento. Con la opacidad de la barra al 0 % quedan como pildoras sueltas.');
+    for (const [item, title, subtitle = ''] of ISLAND_CHOICES)
+        islandGroup.add(islandSwitchRow(settings, item, title, subtitle));
+
+    const styleRow = new Adw.ExpanderRow({title: 'Aspecto de las islas', subtitle: 'Color, opacidad y esquinas'});
+    styleRow.add_row(colorRow(settings, 'topbar-island-color', 'Color'));
+    styleRow.add_row(percentRow(settings, 'topbar-island-opacity', 'Opacidad'));
+    styleRow.add_row(spinRow(settings, 'topbar-island-radius', 'Radio de las esquinas (px)',
+        {lower: 0, upper: 99, step: 1}, '99 = pildora'));
+    islandGroup.add(styleRow);
+    return islandGroup;
+}
+
+/**
+ * Interruptor que anade o quita un elemento de `topbar-island-items`.
+ * `Gio.Settings.bind` no sirve porque la clave es una lista.
+ *
+ * @param {Gio.Settings} settings
+ * @param {string} item - Valor de ISLAND_ITEMS.
+ * @param {string} title
+ * @param {string} [subtitle]
+ * @returns {Adw.SwitchRow}
+ */
+function islandSwitchRow(settings, item, title, subtitle = '') {
+    const row = new Adw.SwitchRow({title, subtitle});
+    syncWhen(settings, ['topbar-island-items'], () => {
+        const active = settings.get_strv('topbar-island-items').includes(item);
+        if (row.active !== active)
+            row.active = active;
+    }, row);
+    row.connect('notify::active', () => {
+        const current = settings.get_strv('topbar-island-items');
+        if (current.includes(item) !== row.active)
+            settings.set_strv('topbar-island-items', toggleIslandItem(current, item, row.active));
+    });
+    return row;
 }
 
 /**

@@ -69,7 +69,7 @@ function variantList(pairs) {
 export const WIDGET_TYPES = Object.freeze([
     {
         type: 'clock',
-        variants: variantList([['digital', 'Digital'], ['analog', 'Analogico'], ['minimal', 'Minimalista'], ['stacked', 'Vertical']]),
+        variants: variantList([['digital', 'Digital'], ['analog', 'Analogico'], ['minimal', 'Minimalista'], ['stacked', 'Vertical'], ['binary', 'Binario'], ['words', 'En palabras']]),
         name: 'Reloj',
         defaultSize: {w: 4, h: 2},
         minSize: {w: 2, h: 1},
@@ -82,7 +82,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'calendar',
-        variants: variantList([['month', 'Mes'], ['day', 'Dia destacado'], ['week', 'Semana']]),
+        variants: variantList([['month', 'Mes'], ['day', 'Dia destacado'], ['week', 'Semana'], ['year', 'Progreso del ano'], ['strip', 'Proximos dias']]),
         name: 'Calendario',
         defaultSize: {w: 4, h: 4},
         minSize: {w: 3, h: 3},
@@ -91,7 +91,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'notes',
-        variants: variantList([['note', 'Nota'], ['list', 'Lista'], ['highlight', 'Destacada']]),
+        variants: variantList([['note', 'Nota'], ['list', 'Lista'], ['highlight', 'Destacada'], ['sticky', 'Posit'], ['titled', 'Con titular']]),
         name: 'Notas rapidas',
         defaultSize: {w: 3, h: 3},
         minSize: {w: 2, h: 2},
@@ -100,7 +100,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'system',
-        variants: variantList([['bars', 'Barras'], ['rings', 'Anillos'], ['compact', 'Compacto']]),
+        variants: variantList([['bars', 'Barras'], ['rings', 'Anillos'], ['compact', 'Compacto'], ['graph', 'Grafica'], ['gauges', 'Medidores']]),
         name: 'Monitor del sistema',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
@@ -113,7 +113,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'media',
-        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['cover', 'Caratula']]),
+        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['cover', 'Caratula'], ['controls', 'Solo controles'], ['text', 'Solo texto']]),
         name: 'Multimedia',
         defaultSize: {w: 6, h: 3},
         minSize: {w: 4, h: 2},
@@ -126,7 +126,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'weather',
-        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['forecast', 'Prevision']]),
+        variants: variantList([['full', 'Completo'], ['compact', 'Compacto'], ['forecast', 'Prevision'], ['detailed', 'Detallado'], ['minimal', 'Minimalista']]),
         name: 'Tiempo',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 2, h: 2},
@@ -140,7 +140,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'solar',
-        variants: variantList([['full', 'Completo'], ['arc', 'Arco solar'], ['compact', 'Compacto']]),
+        variants: variantList([['full', 'Completo'], ['arc', 'Arco solar'], ['compact', 'Compacto'], ['moon', 'Luna'], ['times', 'Horario']]),
         name: 'Sol y luna',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
@@ -149,7 +149,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'rss',
-        variants: variantList([['list', 'Lista'], ['headlines', 'Solo titulares'], ['rotating', 'Una a una']]),
+        variants: variantList([['list', 'Lista'], ['headlines', 'Solo titulares'], ['rotating', 'Una a una'], ['compact', 'Compacto'], ['featured', 'Destacada']]),
         name: 'Noticias (RSS)',
         defaultSize: {w: 5, h: 4},
         minSize: {w: 3, h: 2},
@@ -163,7 +163,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'github',
-        variants: variantList([['full', 'Completo'], ['heatmap', 'Solo mapa'], ['stats', 'Solo cifras']]),
+        variants: variantList([['full', 'Completo'], ['heatmap', 'Solo mapa'], ['stats', 'Solo cifras'], ['streak', 'Racha'], ['week', 'Ultima semana']]),
         name: 'Contribuciones GitHub',
         defaultSize: {w: 6, h: 3},
         minSize: {w: 4, h: 2},
@@ -175,7 +175,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'pomodoro',
-        variants: variantList([['full', 'Completo'], ['ring', 'Anillo'], ['minimal', 'Minimalista']]),
+        variants: variantList([['full', 'Completo'], ['ring', 'Anillo'], ['minimal', 'Minimalista'], ['bar', 'Barra'], ['sessions', 'Sesiones']]),
         name: 'Pomodoro',
         defaultSize: {w: 3, h: 3},
         minSize: {w: 2, h: 2},
@@ -189,7 +189,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'worldClock',
-        variants: variantList([['list', 'Lista'], ['columns', 'Columnas'], ['analog', 'Analogicos']]),
+        variants: variantList([['list', 'Lista'], ['columns', 'Columnas'], ['analog', 'Analogicos'], ['primary', 'Principal'], ['daynight', 'Dia y noche']]),
         name: 'Reloj mundial',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},
