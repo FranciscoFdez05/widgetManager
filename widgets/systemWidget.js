@@ -338,8 +338,13 @@ export class SystemWidget extends BaseWidget {
         if (row.fill)
             row.fill.scale_x = value;
         if (row.ring) {
+            // La RAM y el disco apenas cambian entre lecturas: repintar con
+            // Cairo cada pocos segundos un anillo que se ve igual es gasto
+            // puro. Por debajo de un punto la diferencia no se aprecia.
+            const changed = Math.round(row.fraction * 100) !== Math.round(value * 100);
             row.fraction = value;
-            row.ring.queue_repaint();
+            if (changed)
+                row.ring.queue_repaint();
         }
         if (row.historyKey)
             this._history[row.historyKey] = pushSample(this._history[row.historyKey], value, GRAPH_SAMPLES);
