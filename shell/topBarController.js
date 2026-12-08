@@ -8,6 +8,8 @@
  * deja la barra exactamente como estaba.
  */
 
+import GLib from 'gi://GLib';
+
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
@@ -53,6 +55,9 @@ export class TopBarController {
         this._panelOptions = null;
         this._overlapWatcher = null;
         this._handlerId = 0;
+        this._styleHandlerId = 0;
+        this._reassertIdleId = 0;
+        this._appliedStyle = null;
     }
 
     enable() {
@@ -62,6 +67,10 @@ export class TopBarController {
             if (key.startsWith('topbar-'))
                 this._apply();
         });
+        // Otras extensiones (o la propia shell al salir del bloqueo) pueden
+        // reescribir el estilo en linea de la barra despues de aplicarlo
+        // nosotros; si pasa, se vuelve a imponer el nuestro.
+        this._styleHandlerId = Main.panel.connect('notify::style', () => this._scheduleReassert());
         this._apply();
     }
 
@@ -70,7 +79,31 @@ export class TopBarController {
             this._settings.disconnect(this._handlerId);
             this._handlerId = 0;
         }
+        if (this._styleHandlerId) {
+            Main.panel.disconnect(this._styleHandlerId);
+            this._styleHandlerId = 0;
+        }
+        if (this._reassertIdleId) {
+            GLib.source_remove(this._reassertIdleId);
+            this._reassertIdleId = 0;
+        }
         this._restore();
+    }
+
+    /**
+     * Reaplica el fondo en un idle si alguien ha cambiado el estilo de la
+     * barra. El idle evita un bucle de senales si otra extension hace lo
+     * mismo: como mucho hay una reaplicacion por vuelta del bucle principal.
+     */
+    _scheduleReassert() {
+        if (!this._styleOverridden || this._reassertIdleId || Main.panel.get_style() === this._appliedStyle)
+            return;
+        this._reassertIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._reassertIdleId = 0;
+            if (this._styleOverridden && Main.panel.get_style() !== this._appliedStyle)
+                this._applyBackground();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _apply() {
@@ -102,9 +135,10 @@ export class TopBarController {
 
     _applyBackground() {
         const touching = this._overlapWatcher?.touching ?? false;
-        Main.panel.set_style(buildPanelStyle(this._panelOptions, touching));
-        Main.layoutManager.panelBox.set_style(buildPanelBoxStyle(this._panelOptions) || this._originalBoxStyle);
+        this._appliedStyle = buildPanelStyle(this._panelOptions, touching);
         this._styleOverridden = true;
+        Main.panel.set_style(this._appliedStyle);
+        Main.layoutManager.panelBox.set_style(buildPanelBoxStyle(this._panelOptions) || this._originalBoxStyle);
     }
 
     _applyVisibility() {
@@ -152,9 +186,11 @@ export class TopBarController {
         this._overlapWatcher = null;
 
         if (this._styleOverridden) {
+            // Se marca antes de restaurar para que notify::style no lo reimponga.
+            this._styleOverridden = false;
+            this._appliedStyle = null;
             Main.panel.set_style(this._originalStyle);
             Main.layoutManager.panelBox.set_style(this._originalBoxStyle);
-            this._styleOverridden = false;
         }
 
         for (const [button, style] of this._islandOriginals)
