@@ -113,6 +113,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   - transparencia fija o dinamica (opacidad minima y maxima), color, esquinas, indicadores y retroiluminacion;
   - acciones de clic y rueda, vista previa y aislamiento por espacio de trabajo o monitor.
   - extras que el Ubuntu Dock no trae y aplica la propia extension: separacion del borde (con el estilo "en bloque" queda un dock flotante) e icono propio para el boton de mostrar aplicaciones (nombre de icono del tema o una imagen).
+  - informacion junto al dock: con el dock abajo y "en bloque", rellena el hueco a cada lado del bloque con islas de indicadores opcionales (tiempo, CPU, RAM, disco, red, bateria, fecha y hora). Cada indicador se pone a la izquierda, a la derecha o en ninguna. Clic derecho sobre una isla para cambiar sus indicadores o la ciudad del tiempo.
   
   Solo aparecen las opciones que existen en la version instalada.
 
@@ -284,6 +285,14 @@ aplicaciones (`dock-show-apps-icon`) son claves de esta extension: se
 aplican con una hoja de estilos que se genera en
 `~/.cache/widget-manager/dock.css` y desaparecen al desactivarla.
 
+La informacion junto al dock usa estas claves de la extension:
+
+| Clave | Uso |
+| --- | --- |
+| `dock-info-left`, `dock-info-right` | Indicadores de cada isla: `weather`, `cpu`, `memory`, `disk`, `network`, `battery`, `clock`. Vacias por defecto (no se muestra nada). |
+| `dock-info-weather-city` | Ciudad del tiempo. Vacia = ubicacion del sistema: la primera guardada en GNOME Tiempo y, si no hay, la ciudad de la zona horaria. |
+| `dock-info-color`, `dock-info-opacity`, `dock-info-radius` | Fondo y esquinas de las islas. |
+
 ## Desarrollo
 
 Estructura:
@@ -334,6 +343,7 @@ en `shell/drawing.js` y sus calculos en `core/widgetGraphics.js`.
 - Los iconos del escritorio de Ubuntu (extension *Desktop Icons NG*) se dibujan en una ventana transparente que puede quedar por encima de los widgets y capturar sus clics. Pendiente de comprobar en 26.04.
 - Si otra extension modifica la barra superior (Just Perfection, Blur my Shell), sus ajustes pueden pisarse con los de esta.
 - El Ubuntu Dock no tiene ajustes para separarlo del borde ni para cambiar el icono del lanzador: la extension lo hace con CSS sobre los selectores internos del dock (`#dashtodockContainer`, `#dash`, `.show-apps-icon`), que podrian cambiar en futuras versiones del dock. Con el estilo "pegado al borde" la separacion deja una franja vacia. Un icono del tema elegido para el lanzador se muestra con sus colores originales, sin adaptarse al color del tema.
+- Las islas junto al dock se colocan leyendo la posicion de `#dash` dentro de `#dashtodockContainer` y la franja que reserva el dock. Solo aparecen con el dock abajo, siempre visible y en bloque: si se oculta solo o ocupa todo el borde no hay hueco que rellenar. El tiempo de las islas va siempre en grados Celsius.
 - En modo libre, un widget anadido desde preferencias aparece en el primer hueco de la rejilla, que puede quedar encima de otro colocado a mano; basta con moverlo.
 - La transparencia dinamica de la barra se recalcula con los eventos de ventana (maximizar, mover, cambiar de espacio de trabajo); mientras se arrastra una ventana se actualiza al soltarla.
 - El atajo por defecto del menu es `Super+Alt+Espacio` porque `Super+Espacio` ya cambia la fuente de entrada en GNOME.

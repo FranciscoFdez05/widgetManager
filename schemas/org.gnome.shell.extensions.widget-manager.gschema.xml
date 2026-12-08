@@ -339,5 +339,33 @@
       <default>''</default>
       <summary>Icono del boton de mostrar aplicaciones del dock: nombre del tema o ruta a una imagen (vacio = el del tema)</summary>
     </key>
+    <key name="dock-info-left" type="as">
+      <default>[]</default>
+      <summary>Indicadores a la izquierda del Ubuntu Dock</summary>
+      <description>Valores: weather, cpu, memory, disk, network, battery, clock.</description>
+    </key>
+    <key name="dock-info-right" type="as">
+      <default>[]</default>
+      <summary>Indicadores a la derecha del Ubuntu Dock</summary>
+      <description>Mismos valores que dock-info-left; un indicador solo puede estar en un lado.</description>
+    </key>
+    <key name="dock-info-weather-city" type="s">
+      <default>''</default>
+      <summary>Ciudad del tiempo junto al dock (vacio = ubicacion del sistema)</summary>
+    </key>
+    <key name="dock-info-color" type="s">
+      <default>'#1e1e1e'</default>
+      <summary>Color de fondo de las islas junto al dock</summary>
+    </key>
+    <key name="dock-info-opacity" type="d">
+      <range min="0.0" max="1.0"/>
+      <default>0.8</default>
+      <summary>Opacidad del fondo de las islas junto al dock</summary>
+    </key>
+    <key name="dock-info-radius" type="i">
+      <range min="0" max="99"/>
+      <default>16</default>
+      <summary>Radio de las esquinas de las islas junto al dock</summary>
+    </key>
   </schema>
 </schemalist>

@@ -852,3 +852,32 @@
 .wm-app-menu-runner {
   padding: 2px;
 }
+
+/* Islas de informacion junto al Ubuntu Dock (shell/dockInfoController.js).
+   El fondo y el radio se aplican en linea desde los ajustes. */
+.wm-dock-info {
+  color: #ffffff;
+  padding: 0 14px;
+}
+
+.wm-dock-info-content {
+  spacing: 18px;
+}
+
+.wm-dock-info-item {
+  spacing: 6px;
+  font-size: 10.5pt;
+}
+
+.wm-dock-info-caption {
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: bold;
+}
+
+.wm-dock-info-value {
+  font-feature-settings: "tnum";
+}
+
+.wm-dock-info-entry {
+  min-width: 200px;
+}

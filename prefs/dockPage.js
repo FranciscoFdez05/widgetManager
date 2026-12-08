@@ -11,18 +11,24 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {
+    DOCK_INFO_INDICATORS, HIDDEN_SIDE, indicatorSide, normalizeSides, setIndicatorSide,
+} from '../core/dockInfoModel.js';
 import {MAX_DOCK_MARGIN} from '../core/dockStyles.js';
 import {DockExtension} from './dockExtension.js';
 import {DockSettings} from './dockSettings.js';
-import {choiceRow, colorRow, entryRow, group, spinRow, switchRow} from './rows.js';
+import {choiceRow, colorRow, entryRow, group, navigationRow, spinRow, switchRow} from './rows.js';
 
 /**
  * Definicion de las filas. `range` solo se usa en claves numericas y
  * `preset` marca filas compuestas que escriben varias claves a la vez.
+ * Cada grupo se abre como subpagina con su `iconName` y `subtitle`.
  */
 const DOCK_GROUPS = Object.freeze([
     {
         title: 'Posicion y tamano',
+        iconName: 'view-fullscreen-symbolic',
+        subtitle: 'Lugar en la pantalla, estilo, tamano de los iconos y monitores',
         rows: [
             {key: 'dock-position', title: 'Posicion en la pantalla'},
             {key: 'extend-height', title: 'Estilo', preset: 'dockStyle',
@@ -36,6 +42,8 @@ const DOCK_GROUPS = Object.freeze([
     },
     {
         title: 'Comportamiento',
+        iconName: 'preferences-system-symbolic',
+        subtitle: 'Ocultacion automatica, retardos y acciones al hacer clic',
         rows: [
             {key: 'dock-fixed', title: 'Siempre visible', subtitle: 'Desactivalo para que se oculte automaticamente'},
             {key: 'autohide', title: 'Ocultar automaticamente'},
@@ -57,6 +65,8 @@ const DOCK_GROUPS = Object.freeze([
     },
     {
         title: 'Apariencia',
+        iconName: 'applications-graphics-symbolic',
+        subtitle: 'Transparencia, color de fondo e indicadores',
         rows: [
             {key: 'apply-custom-theme', title: 'Usar el estilo integrado del tema',
                 subtitle: 'Si esta activo, se ignoran la transparencia y el color de abajo'},
@@ -77,6 +87,8 @@ const DOCK_GROUPS = Object.freeze([
     },
     {
         title: 'Contenido',
+        iconName: 'view-app-grid-symbolic',
+        subtitle: 'Favoritas, abiertas, papelera, unidades y boton de aplicaciones',
         rows: [
             {key: 'show-favorites', title: 'Aplicaciones favoritas'},
             {key: 'show-running', title: 'Aplicaciones abiertas'},
@@ -244,6 +256,73 @@ function buildExtrasGroup(settings) {
     return extras;
 }
 
+const INDICATOR_SIDE_CHOICES = [
+    [HIDDEN_SIDE, 'No mostrar'],
+    ['left', 'A la izquierda del dock'],
+    ['right', 'A la derecha del dock'],
+];
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {{left: Array<string>, right: Array<string>}}
+ */
+function readSides(settings) {
+    return normalizeSides({
+        left: settings.get_strv('dock-info-left'),
+        right: settings.get_strv('dock-info-right'),
+    });
+}
+
+/**
+ * Selector de lado de un indicador. Escucha tambien `dock-info-right`
+ * porque choiceRow solo vigila una clave y el lado puede cambiarse desde
+ * el menu de la isla con las preferencias abiertas.
+ *
+ * @param {Gio.Settings} settings
+ * @param {{id: string, title: string}} indicator
+ * @returns {Adw.ComboRow}
+ */
+function indicatorSideRow(settings, {id, title}) {
+    const read = () => indicatorSide(readSides(settings), id);
+    const row = choiceRow({
+        settings,
+        key: 'dock-info-left',
+        title,
+        choices: INDICATOR_SIDE_CHOICES,
+        read,
+        write: side => {
+            const next = setIndicatorSide(readSides(settings), id, side);
+            settings.set_strv('dock-info-left', next.left);
+            settings.set_strv('dock-info-right', next.right);
+        },
+    });
+    const handlerId = settings.connect('changed::dock-info-right', () => {
+        const index = INDICATOR_SIDE_CHOICES.findIndex(([value]) => value === read());
+        if (index >= 0 && row.selected !== index)
+            row.selected = index;
+    });
+    row.connect('destroy', () => settings.disconnect(handlerId));
+    return row;
+}
+
+/**
+ * Indicadores que Widget Manager pone en el hueco a los lados del dock.
+ *
+ * @param {Gio.Settings} settings - Ajustes de la extension.
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildDockInfoGroup(settings) {
+    const info = group('Informacion junto al dock',
+        'Rellena el hueco a los lados del dock "En bloque" cuando esta abajo. ' +
+        'Tambien se cambia con clic derecho sobre cada isla.');
+    DOCK_INFO_INDICATORS.forEach(indicator => info.add(indicatorSideRow(settings, indicator)));
+    info.add(entryRow(settings, 'dock-info-weather-city', 'Ciudad del tiempo (vacio = ubicacion del sistema)'));
+    info.add(colorRow(settings, 'dock-info-color', 'Color de fondo'));
+    info.add(spinRow(settings, 'dock-info-opacity', 'Opacidad del fondo', {lower: 0, upper: 1, step: 0.05, digits: 2}));
+    info.add(spinRow(settings, 'dock-info-radius', 'Radio de las esquinas', {lower: 0, upper: 99, step: 1}));
+    return info;
+}
+
 /**
  * Interruptor que activa o desactiva la extension del dock en GNOME Shell,
  * para recuperarlo si se ha desactivado desde la aplicacion Extensiones.
@@ -292,6 +371,20 @@ function buildVisibilityGroup(page) {
 }
 
 /**
+ * @param {DockSettings} dock
+ * @param {object} definition - Elemento de DOCK_GROUPS.
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildDockGroup(dock, definition) {
+    const prefsGroup = group(definition.title);
+    definition.rows
+        .map(row => buildDockRow(dock, row))
+        .filter(Boolean)
+        .forEach(row => prefsGroup.add(row));
+    return prefsGroup;
+}
+
+/**
  * @param {Gio.Settings} settings - Ajustes de la extension.
  * @returns {Adw.PreferencesPage}
  */
@@ -319,15 +412,33 @@ export function buildDockPage(settings) {
     if (visibility)
         page.add(visibility);
 
+    // Una fila por grupo que abre su subpagina, al estilo de ArcMenu. Los
+    // grupos sin ninguna clave en el esquema instalado no se muestran.
+    const optionsGroup = group('Como debe verse y comportarse el dock');
     for (const definition of DOCK_GROUPS) {
-        const rows = definition.rows.map(row => buildDockRow(dock, row)).filter(Boolean);
-        if (rows.length === 0)
+        if (!definition.rows.some(row => dock.has(row.key)))
             continue;
-        const prefsGroup = group(definition.title);
-        rows.forEach(row => prefsGroup.add(row));
-        page.add(prefsGroup);
-        if (definition === DOCK_GROUPS[0])
-            page.add(buildExtrasGroup(settings));
+        optionsGroup.add(navigationRow({
+            iconName: definition.iconName,
+            title: definition.title,
+            subtitle: definition.subtitle,
+            buildContent: () => [buildDockGroup(dock, definition)],
+        }));
+        if (definition === DOCK_GROUPS[0]) {
+            optionsGroup.add(navigationRow({
+                iconName: 'user-desktop-symbolic',
+                title: 'Bloque flotante y lanzador',
+                subtitle: 'Separacion del borde e icono del boton de aplicaciones',
+                buildContent: () => [buildExtrasGroup(settings)],
+            }));
+            optionsGroup.add(navigationRow({
+                iconName: 'utilities-system-monitor-symbolic',
+                title: 'Informacion junto al dock',
+                subtitle: 'Tiempo, rendimiento y mas en el hueco a los lados del dock',
+                buildContent: () => [buildDockInfoGroup(settings)],
+            }));
+        }
     }
+    page.add(optionsGroup);
     return page;
 }

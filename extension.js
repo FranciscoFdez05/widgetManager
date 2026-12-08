@@ -14,6 +14,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {LayoutStore} from './core/layoutStore.js';
 import {DesktopController} from './shell/desktopController.js';
 import {DockController} from './shell/dockController.js';
+import {DockInfoController} from './shell/dockInfoController.js';
 import {Geocoder} from './shell/geocoder.js';
 import {HttpClient} from './shell/httpClient.js';
 import {Launcher} from './shell/launcher.js';
@@ -49,6 +50,13 @@ export default class WidgetManagerExtension extends Extension {
         this._dock = new DockController(this._settings);
         this._dock.enable();
 
+        this._dockInfo = new DockInfoController({
+            settings: this._settings,
+            services: this._services,
+            openPreferences: () => this.openPreferences(),
+        });
+        this._dockInfo.enable();
+
         Main.wm.addKeybinding(
             TOGGLE_EDIT_KEYBINDING,
             this._settings,
@@ -68,6 +76,9 @@ export default class WidgetManagerExtension extends Extension {
 
         this._dock?.disable();
         this._dock = null;
+
+        this._dockInfo?.disable();
+        this._dockInfo = null;
 
         this._desktop?.destroy();
         this._desktop = null;
