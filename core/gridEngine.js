@@ -37,9 +37,13 @@ export class GridGeometry {
      * @param {boolean} [params.center=false] - Reparte a ambos lados el
      *   sobrante que no llega a una celda entera, en vez de dejarlo todo a la
      *   derecha y abajo.
+     * @param {boolean} [params.fill=false] - Reparte el sobrante entre las
+     *   separaciones para que la rejilla ocupe la zona entera de borde a
+     *   borde. Las celdas siguen siendo cuadradas; solo crece la separacion,
+     *   menos de una celda repartida entre todas. Tiene prioridad sobre center.
      * @throws {RangeError} Si cellSize no es positivo o gap es negativo.
      */
-    constructor({originX, originY, width, height, cellSize, gap, center = false}) {
+    constructor({originX, originY, width, height, cellSize, gap, center = false, fill = false}) {
         if (!(cellSize > 0))
             throw new RangeError(`cellSize debe ser positivo: ${cellSize}`);
         if (!(gap >= 0))
@@ -60,8 +64,16 @@ export class GridGeometry {
         // Desplazamiento de la primera celda respecto al origen de la zona.
         // El origen no se mueve porque el modo libre guarda coordenadas
         // relativas a el.
-        this.offsetX = center ? centeredOffset(this.width, this.cols, this.pitch, gap) : 0;
-        this.offsetY = center ? centeredOffset(this.height, this.rows, this.pitch, gap) : 0;
+        this.gapX = fill ? filledGap(this.width, this.cols, cellSize, gap) : gap;
+        this.gapY = fill ? filledGap(this.height, this.rows, cellSize, gap) : gap;
+        // Paso real por eje: con fill puede ser fraccionario, por eso las
+        // conversiones a pixeles redondean al final y no en cada celda.
+        this.pitchX = cellSize + this.gapX;
+        this.pitchY = cellSize + this.gapY;
+        const centerX = center || (fill && this.cols === 1);
+        const centerY = center || (fill && this.rows === 1);
+        this.offsetX = centerX ? centeredOffset(this.width, this.cols, this.pitchX, this.gapX) : 0;
+        this.offsetY = centerY ? centeredOffset(this.height, this.rows, this.pitchY, this.gapY) : 0;
     }
 
     /** @returns {number} X en pixeles de la primera celda. */
@@ -80,7 +92,10 @@ export class GridGeometry {
      * @returns {{x: number, y: number}} Esquina superior izquierda en pixeles.
      */
     cellToPixel(col, row) {
-        return {x: this.cellsX + col * this.pitch, y: this.cellsY + row * this.pitch};
+        return {
+            x: this.cellsX + Math.round(col * this.pitchX),
+            y: this.cellsY + Math.round(row * this.pitchY),
+        };
     }
 
     /**
@@ -90,8 +105,8 @@ export class GridGeometry {
      */
     spanToPixels(w, h) {
         return {
-            width: w * this.cellSize + (w - 1) * this.gap,
-            height: h * this.cellSize + (h - 1) * this.gap,
+            width: Math.round(w * this.cellSize + (w - 1) * this.gapX),
+            height: Math.round(h * this.cellSize + (h - 1) * this.gapY),
         };
     }
 
@@ -104,8 +119,8 @@ export class GridGeometry {
      */
     pixelToCell(x, y) {
         return {
-            col: clamp(Math.round((x - this.cellsX) / this.pitch), 0, this.cols - 1),
-            row: clamp(Math.round((y - this.cellsY) / this.pitch), 0, this.rows - 1),
+            col: clamp(Math.round((x - this.cellsX) / this.pitchX), 0, this.cols - 1),
+            row: clamp(Math.round((y - this.cellsY) / this.pitchY), 0, this.rows - 1),
         };
     }
 
@@ -118,8 +133,8 @@ export class GridGeometry {
      */
     pixelsToSpan(width, height) {
         return {
-            w: clamp(Math.round((width + this.gap) / this.pitch), 1, this.cols),
-            h: clamp(Math.round((height + this.gap) / this.pitch), 1, this.rows),
+            w: clamp(Math.round((width + this.gapX) / this.pitchX), 1, this.cols),
+            h: clamp(Math.round((height + this.gapY) / this.pitchY), 1, this.rows),
         };
     }
 
@@ -138,11 +153,11 @@ export class GridGeometry {
      * // => {col: 1, row: 0, w: 2, h: 1}
      */
     pixelRectToCells({x, y, width, height}) {
-        const col = clamp(Math.round((x - this.cellsX) / this.pitch), 0, this.cols - 1);
-        const row = clamp(Math.round((y - this.cellsY) / this.pitch), 0, this.rows - 1);
+        const col = clamp(Math.round((x - this.cellsX) / this.pitchX), 0, this.cols - 1);
+        const row = clamp(Math.round((y - this.cellsY) / this.pitchY), 0, this.rows - 1);
         // El borde final de N celdas esta en N*pitch - gap, de ahi el +gap.
-        const colEnd = clamp(Math.round((x + width + this.gap - this.cellsX) / this.pitch), col + 1, this.cols);
-        const rowEnd = clamp(Math.round((y + height + this.gap - this.cellsY) / this.pitch), row + 1, this.rows);
+        const colEnd = clamp(Math.round((x + width + this.gapX - this.cellsX) / this.pitchX), col + 1, this.cols);
+        const rowEnd = clamp(Math.round((y + height + this.gapY - this.cellsY) / this.pitchY), row + 1, this.rows);
         return {col, row, w: colEnd - col, h: rowEnd - row};
     }
 }
@@ -158,6 +173,22 @@ export class GridGeometry {
  */
 function centeredOffset(length, count, pitch, gap) {
     return Math.max(0, Math.floor((length - (count * pitch - gap)) / 2));
+}
+
+/**
+ * Separacion que hace que `count` celdas ocupen exactamente `length` pixeles.
+ *
+ * @param {number} length - Pixeles disponibles en el eje.
+ * @param {number} count - Celdas en el eje.
+ * @param {number} cellSize - Lado de una celda.
+ * @param {number} gap - Separacion minima configurada.
+ * @returns {number} Nunca menor que gap; con una sola celda no hay separacion
+ *   que estirar y se devuelve gap tal cual.
+ */
+function filledGap(length, count, cellSize, gap) {
+    if (count < 2)
+        return gap;
+    return Math.max(gap, (length - count * cellSize) / (count - 1));
 }
 
 /**

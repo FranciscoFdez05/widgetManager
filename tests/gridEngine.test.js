@@ -88,6 +88,38 @@ describe('GridGeometry', () => {
         assert.equal(tiny.offsetY, 0);
     });
 
+    it('con fill ocupa la zona de borde a borde', () => {
+        // 8 cols con gap 10 ocupan 470 de 500: los 30 sobrantes van a los 7 huecos.
+        const filled = new GridGeometry({originX: 10, originY: 20, width: 500, height: 300, cellSize: 50, gap: 10, fill: true});
+        assert.equal(filled.cols, 8);
+        assert.equal(filled.offsetX, 0);
+        assert.deepEqual(filled.cellToPixel(0, 0), {x: 10, y: 20});
+        const last = filled.cellToPixel(filled.cols - 1, filled.rows - 1);
+        assert.equal(last.x + 50, 10 + 500);
+        assert.equal(last.y + 50, 20 + 300);
+        assert.equal(filled.spanToPixels(filled.cols, filled.rows).width, 500);
+        assert.equal(filled.spanToPixels(filled.cols, filled.rows).height, 300);
+    });
+
+    it('con fill la conversion de pixeles a celdas sigue el paso real', () => {
+        const filled = new GridGeometry({originX: 0, originY: 0, width: 500, height: 300, cellSize: 50, gap: 10, fill: true});
+        for (let col = 0; col < filled.cols; col++) {
+            const {x, y} = filled.cellToPixel(col, 1);
+            assert.deepEqual(filled.pixelToCell(x, y), {col, row: 1});
+        }
+        const span = filled.spanToPixels(3, 2);
+        assert.deepEqual(filled.pixelsToSpan(span.width, span.height), {w: 3, h: 2});
+        const origin = filled.cellToPixel(2, 1);
+        assert.deepEqual(filled.pixelRectToCells({...origin, ...span}), {col: 2, row: 1, w: 3, h: 2});
+    });
+
+    it('con fill y una sola celda la centra y no estira la separacion', () => {
+        const tiny = new GridGeometry({originX: 0, originY: 0, width: 80, height: 80, cellSize: 50, gap: 10, fill: true});
+        assert.equal(tiny.cols, 1);
+        assert.equal(tiny.gapX, 10);
+        assert.equal(tiny.offsetX, 15);
+    });
+
     it('tiene al menos una celda aunque no quepa ninguna', () => {
         const tiny = new GridGeometry({originX: 0, originY: 0, width: 5, height: 5, cellSize: 50, gap: 0});
         assert.equal(tiny.cols, 1);

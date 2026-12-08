@@ -25,17 +25,17 @@
     </key>
     <key name="cell-size" type="i">
       <range min="24" max="160"/>
-      <default>64</default>
+      <default>48</default>
       <summary>Lado de una celda en pixeles</summary>
     </key>
     <key name="cell-gap" type="i">
       <range min="0" max="48"/>
-      <default>12</default>
+      <default>8</default>
       <summary>Separacion entre celdas en pixeles</summary>
     </key>
     <key name="grid-margin" type="i">
       <range min="0" max="200"/>
-      <default>24</default>
+      <default>8</default>
       <summary>Margen entre el borde del area de trabajo y la rejilla</summary>
     </key>
     <key name="monitor-index" type="i">
