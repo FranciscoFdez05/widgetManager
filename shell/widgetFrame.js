@@ -17,8 +17,27 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {PLACEMENT_MODES} from '../core/freePlacement.js';
+import {RESIZE_HANDLES, resizeRect} from '../core/resizeGeometry.js';
 import {buildCardStyle} from '../core/theme.js';
 import {CARD_STYLES} from '../core/widgetCatalog.js';
+import {setPointerCursor} from './compat.js';
+
+/**
+ * Colocacion de cada tirador dentro del marco. Los de los lados ocupan todo
+ * el borde (menos las esquinas, por el margen del CSS) y los de las esquinas
+ * van encima, asi que siempre hay algo que agarrar en todo el contorno.
+ */
+const HANDLE_ALIGN = Object.freeze({
+    n: [Clutter.ActorAlign.FILL, Clutter.ActorAlign.START],
+    s: [Clutter.ActorAlign.FILL, Clutter.ActorAlign.END],
+    e: [Clutter.ActorAlign.END, Clutter.ActorAlign.FILL],
+    w: [Clutter.ActorAlign.START, Clutter.ActorAlign.FILL],
+    ne: [Clutter.ActorAlign.END, Clutter.ActorAlign.START],
+    nw: [Clutter.ActorAlign.START, Clutter.ActorAlign.START],
+    se: [Clutter.ActorAlign.END, Clutter.ActorAlign.END],
+    sw: [Clutter.ActorAlign.START, Clutter.ActorAlign.END],
+});
+const SIDE_HANDLES = Object.freeze(['n', 's', 'e', 'w']);
 
 /**
  * Acciones del menu de edicion. `kind` y los parametros los interpreta el
@@ -72,7 +91,8 @@ const FREE_SECTIONS = Object.freeze([
 /**
  * @typedef {object} FrameController
  * @property {(id: string, x: number, y: number) => void} onMoveEnd
- * @property {(id: string, width: number, height: number) => void} onResizeEnd
+ * @property {(id: string, rect: {x: number, y: number, width: number, height: number}) => void} onResizeEnd
+ * @property {(id: string, mode: 'move' | 'resize') => void} onDragUpdate - Durante el arrastre, con el marco ya actualizado.
  * @property {(id: string, action: object) => void} onAction
  */
 
@@ -113,6 +133,8 @@ class WidgetFrame extends St.Widget {
         this._menu = null;
         this._menuManager = null;
         this._pendingActionId = 0;
+        this._cursor = null;
+        this._handles = [];
 
         this._card = new St.Bin({
             style_class: 'wm-card',
@@ -168,8 +190,11 @@ class WidgetFrame extends St.Widget {
      */
     setEditMode(enabled) {
         this._shield.visible = enabled;
-        if (!enabled)
+        if (!enabled) {
             this._menu?.close();
+            // Al ocultar la capa bajo el puntero no llega ningun leave-event.
+            this._resetCursor();
+        }
     }
 
     /**
@@ -186,7 +211,16 @@ class WidgetFrame extends St.Widget {
             x_expand: true,
             y_expand: true,
         });
-        shield.connect('button-press-event', (_actor, event) => this._onPress('move', event));
+        shield.connect('button-press-event', (_actor, event) => this._onPress('move', null, event));
+        shield.connect('motion-event', (_actor, event) => this._onHover(event));
+        shield.connect('leave-event', (_actor, event) => this._onHoverLeave(shield, event));
+
+        // Los tiradores van antes que el boton de opciones para que este
+        // quede encima en la esquina superior derecha. Las esquinas van
+        // despues de los lados y por eso quedan por encima de ellos.
+        this._handles = Object.keys(RESIZE_HANDLES).map(name => [name, this._buildResizeHandle(name)]);
+        for (const [, handle] of this._handles)
+            shield.add_child(handle);
 
         this._menuButton = new St.Button({
             style_class: 'wm-edit-button',
@@ -198,34 +232,122 @@ class WidgetFrame extends St.Widget {
             y_align: Clutter.ActorAlign.START,
         });
         this._menuButton.connect('clicked', () => this._toggleMenu());
-
-        const resizeHandle = new St.Widget({
-            style_class: 'wm-resize-handle',
-            reactive: true,
-            x_expand: true,
-            y_expand: true,
-            x_align: Clutter.ActorAlign.END,
-            y_align: Clutter.ActorAlign.END,
-        });
-        resizeHandle.connect('button-press-event', (_actor, event) => this._onPress('resize', event));
-
         shield.add_child(this._menuButton);
-        shield.add_child(resizeHandle);
         return shield;
     }
 
     /**
-     * @param {'move' | 'resize'} mode
+     * Zona sensible de un borde o esquina con su marca visible centrada.
+     *
+     * @param {keyof RESIZE_HANDLES} name
+     * @returns {St.Widget}
+     */
+    _buildResizeHandle(name) {
+        const [xAlign, yAlign] = HANDLE_ALIGN[name];
+        const isSide = SIDE_HANDLES.includes(name);
+        const handle = new St.Widget({
+            style_class: `wm-resize-handle ${isSide ? 'wm-resize-side' : 'wm-resize-corner'} wm-resize-${name}`,
+            layout_manager: new Clutter.BinLayout(),
+            reactive: true,
+            x_expand: true,
+            y_expand: true,
+            x_align: xAlign,
+            y_align: yAlign,
+        });
+        handle.add_child(new St.Widget({
+            style_class: `wm-resize-knob wm-resize-knob-${name}`,
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        handle.connect('button-press-event', (_actor, event) => this._onPress('resize', name, event));
+        return handle;
+    }
+
+    /**
+     * Pone el cursor del tirador que hay bajo el puntero. Se calcula por
+     * coordenadas y no con enter/leave de cada tirador porque esos eventos
+     * burbujean entre actores anidados de forma distinta segun la version.
+     *
      * @param {Clutter.Event} event
      * @returns {boolean}
      */
-    _onPress(mode, event) {
+    _onHover(event) {
+        if (this._drag)
+            return Clutter.EVENT_PROPAGATE;
+        const [stageX, stageY] = event.get_coords();
+        const [ok, x, y] = this.transform_stage_point(stageX, stageY);
+        if (ok)
+            this._setCursor(this._cursorAt(x, y));
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    /**
+     * @param {St.Widget} shield
+     * @param {Clutter.Event} event
+     * @returns {boolean}
+     */
+    _onHoverLeave(shield, event) {
+        const related = event.get_related();
+        // Pasar a un hijo (un tirador) tambien genera leave en la capa.
+        if (!this._drag && !(related && shield.contains(related)))
+            this._resetCursor();
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    /**
+     * @param {number} x - En coordenadas del marco.
+     * @param {number} y
+     * @returns {string} Tirador bajo el punto, `default` sobre el boton de opciones o `move`.
+     */
+    _cursorAt(x, y) {
+        const inside = actor => x >= actor.x && x < actor.x + actor.width &&
+            y >= actor.y && y < actor.y + actor.height;
+        if (inside(this._menuButton))
+            return 'default';
+        // De arriba abajo en el apilado: las esquinas antes que los lados.
+        const hit = [...this._handles].reverse().find(([, handle]) => inside(handle));
+        return hit ? hit[0] : 'move';
+    }
+
+    /**
+     * @param {string} name - Tirador, `move` o `default`.
+     */
+    _setCursor(name) {
+        // Evita llamar a Mutter en cada evento de movimiento.
+        if (name === this._cursor)
+            return;
+        this._cursor = name;
+        setPointerCursor(name);
+    }
+
+    /**
+     * Devuelve el cursor normal solo si este marco lo habia cambiado, para
+     * no pisar el cursor de otra cosa (por ejemplo, el borde de una ventana)
+     * cada vez que se crea o se oculta un marco.
+     */
+    _resetCursor() {
+        if (this._cursor === null)
+            return;
+        this._cursor = null;
+        setPointerCursor('default');
+    }
+
+    /**
+     * @param {'move' | 'resize'} mode
+     * @param {keyof RESIZE_HANDLES | null} handle - Tirador pulsado al redimensionar.
+     * @param {Clutter.Event} event
+     * @returns {boolean}
+     */
+    _onPress(mode, handle, event) {
         if (event.get_button() !== Clutter.BUTTON_PRIMARY || this._drag)
             return Clutter.EVENT_PROPAGATE;
 
         const [x, y] = event.get_coords();
         this._drag = {
             mode,
+            edges: handle ? RESIZE_HANDLES[handle] : null,
             startX: x,
             startY: y,
             originX: this.x,
@@ -259,10 +381,13 @@ class WidgetFrame extends St.Widget {
         if (this._drag.mode === 'move') {
             this.set_position(Math.round(this._drag.originX + dx), Math.round(this._drag.originY + dy));
         } else {
-            this.set_size(
-                Math.max(this._minPixelSize.width, Math.round(this._drag.originWidth + dx)),
-                Math.max(this._minPixelSize.height, Math.round(this._drag.originHeight + dy)));
+            const {originX, originY, originWidth, originHeight, edges} = this._drag;
+            const rect = resizeRect({x: originX, y: originY, width: originWidth, height: originHeight},
+                edges, dx, dy, this._minPixelSize);
+            this.set_position(rect.x, rect.y);
+            this.set_size(rect.width, rect.height);
         }
+        this._controller.onDragUpdate(this.widgetId, this._drag.mode);
         return Clutter.EVENT_STOP;
     }
 
@@ -276,7 +401,7 @@ class WidgetFrame extends St.Widget {
         if (mode === 'move')
             this._controller.onMoveEnd(this.widgetId, this.x, this.y);
         else
-            this._controller.onResizeEnd(this.widgetId, this.width, this.height);
+            this._controller.onResizeEnd(this.widgetId, {x: this.x, y: this.y, width: this.width, height: this.height});
         return Clutter.EVENT_STOP;
     }
 
@@ -287,6 +412,9 @@ class WidgetFrame extends St.Widget {
         this._grab = null;
         this._drag = null;
         this.remove_style_pseudo_class('dragging');
+        // Tras soltar, el puntero puede estar fuera del marco y no llegaria
+        // ningun leave-event que lo restaure.
+        this._resetCursor();
     }
 
     _toggleMenu() {
@@ -365,6 +493,8 @@ class WidgetFrame extends St.Widget {
         }
         if (this._drag)
             this._endDrag();
+        else
+            this._resetCursor();
         // El menu vive en Main.uiGroup, fuera de este arbol de actores, y
         // no se destruye solo con el marco.
         this._menu?.destroy();

@@ -45,6 +45,18 @@ describe('GridGeometry', () => {
         assert.deepEqual(geometry.pixelsToSpan(99999, 99999), {w: 8, h: 5});
     });
 
+    it('convierte un rectangulo en pixeles a celdas redondeando cada borde', () => {
+        // pitch 60, origen (10, 20): la celda 1 empieza en x=70.
+        assert.deepEqual(geometry.pixelRectToCells({x: 70, y: 20, width: 110, height: 50}), {col: 1, row: 0, w: 2, h: 1});
+        // Estirado desde la izquierda: el borde derecho (fin de la col 3, x=240) no se mueve.
+        assert.deepEqual(geometry.pixelRectToCells({x: 15, y: 20, width: 225, height: 50}), {col: 0, row: 0, w: 4, h: 1});
+    });
+
+    it('mantiene el rectangulo de celdas dentro de la rejilla y con al menos una celda', () => {
+        assert.deepEqual(geometry.pixelRectToCells({x: -500, y: -500, width: 99999, height: 99999}), {col: 0, row: 0, w: 8, h: 5});
+        assert.deepEqual(geometry.pixelRectToCells({x: 9999, y: 9999, width: 1, height: 1}), {col: 7, row: 4, w: 1, h: 1});
+    });
+
     it('rechaza parametros invalidos', () => {
         assert.throws(() => new GridGeometry({originX: 0, originY: 0, width: 1, height: 1, cellSize: 0, gap: 0}), RangeError);
         assert.throws(() => new GridGeometry({originX: 0, originY: 0, width: 1, height: 1, cellSize: 10, gap: -1}), RangeError);

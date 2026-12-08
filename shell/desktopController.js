@@ -17,11 +17,12 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {clampFreeRect, PLACEMENT_MODES, resolveFreeRect, resolvePlacementMode} from '../core/freePlacement.js';
-import {applyWidgetAction, moveWidget, resizeWidget, setFreeRect} from '../core/layoutActions.js';
+import {applyWidgetAction, moveWidget, setFreeRect, setGridRect} from '../core/layoutActions.js';
 import {clampRect, GridGeometry, SIZE_PRESETS} from '../core/gridEngine.js';
 import {updateWidget} from '../core/layoutModel.js';
 import {mergeTheme, readTheme} from '../core/theme.js';
 import {getWidgetType} from '../core/widgetCatalog.js';
+import {DragPreview} from './dragPreview.js';
 import {GridOverlay} from './gridOverlay.js';
 import {WidgetFrame} from './widgetFrame.js';
 
@@ -51,12 +52,17 @@ export class DesktopController {
         this._frames = new Map();
         this._geometry = null;
         this._signalIds = [];
+        // Disposicion leida al empezar un arrastre: la vista previa la
+        // consulta en cada movimiento y leerla de GSettings cada vez es caro.
+        this._dragLayout = null;
     }
 
     enable() {
         this._layer = new St.Widget({name: 'widgetManagerLayer', reactive: false});
         this._overlay = new GridOverlay();
         this._layer.add_child(this._overlay);
+        this._preview = new DragPreview();
+        this._layer.add_child(this._preview);
         // API privada: es la unica capa entre el fondo y las ventanas. Si
         // GNOME la cambia, este es el unico punto que hay que adaptar.
         Main.layoutManager._backgroundGroup.add_child(this._layer);
@@ -81,6 +87,8 @@ export class DesktopController {
         this._layer?.destroy();
         this._layer = null;
         this._overlay = null;
+        this._preview = null;
+        this._dragLayout = null;
     }
 
     /**
@@ -348,6 +356,10 @@ export class DesktopController {
         if (!record)
             return;
         this._frames.delete(id);
+        // El marco puede destruirse a mitad de arrastre (cambio de ajustes o
+        // de monitores) y entonces nunca llegaria el aviso de soltar.
+        if (this._preview?.ownerId === id)
+            this._endDragPreview();
         // destroy() del widget destruye su actor, que es hijo de la tarjeta;
         // despues se destruye el marco con lo que quede.
         record.widget.destroy();
@@ -392,6 +404,7 @@ export class DesktopController {
      * @param {number} y
      */
     onMoveEnd(id, x, y) {
+        this._endDragPreview();
         if (this._isFree()) {
             const frame = this._frames.get(id)?.frame;
             if (frame)
@@ -405,19 +418,113 @@ export class DesktopController {
 
     /**
      * @param {string} id
-     * @param {number} width
-     * @param {number} height
+     * @param {{x: number, y: number, width: number, height: number}} rect - En coordenadas de la capa.
      */
-    onResizeEnd(id, width, height) {
+    onResizeEnd(id, rect) {
+        this._endDragPreview();
         if (this._isFree()) {
-            const frame = this._frames.get(id)?.frame;
-            if (frame)
-                this._commitFreeRect(id, {x: frame.x, y: frame.y, width, height});
+            this._commitFreeRect(id, rect);
             return;
         }
-        const span = this._geometry.pixelsToSpan(width, height);
+        const cells = this._geometry.pixelRectToCells(rect);
         const {cols, rows} = this._geometry;
-        this._commit(layout => resizeWidget(layout, id, span, cols, rows));
+        this._commit(layout => setGridRect(layout, id, cells, cols, rows));
+    }
+
+    /**
+     * Actualiza la silueta de donde quedara el widget al soltarlo. Usa las
+     * mismas funciones que al confirmar, asi que lo que se ve es lo que hay.
+     *
+     * @param {string} id
+     * @param {'move' | 'resize'} mode
+     */
+    onDragUpdate(id, mode) {
+        const frame = this._frames.get(id)?.frame;
+        if (!frame || !this._geometry)
+            return;
+        this._dragLayout ??= this._store.load();
+        const rect = {x: frame.x, y: frame.y, width: frame.width, height: frame.height};
+        const preview = this._isFree()
+            ? this._freePreview(id, mode, rect)
+            : this._gridPreview(id, mode, rect);
+        if (preview)
+            this._preview.showRect(id, preview.rect, preview.label, preview.valid);
+        else
+            this._preview.hideRect();
+    }
+
+    /**
+     * @param {string} id
+     * @param {'move' | 'resize'} mode
+     * @param {{x: number, y: number, width: number, height: number}} rect
+     * @returns {{rect: object, label: string, valid: boolean} | null}
+     */
+    _gridPreview(id, mode, rect) {
+        const {cols, rows} = this._geometry;
+        const layout = this._dragLayout;
+        const cells = mode === 'move'
+            ? this._geometry.pixelToCell(rect.x, rect.y)
+            : this._geometry.pixelRectToCells(rect);
+        const result = mode === 'move'
+            ? moveWidget(layout, id, cells, cols, rows)
+            : setGridRect(layout, id, cells, cols, rows);
+        // Las acciones devuelven la misma disposicion cuando no cabe.
+        const valid = result !== layout;
+        const target = valid
+            ? result.widgets.find(widget => widget.id === id)
+            : this._invalidTarget(layout, id, cells, mode);
+        if (!target)
+            return null;
+        return {
+            rect: {...this._geometry.cellToPixel(target.col, target.row), ...this._geometry.spanToPixels(target.w, target.h)},
+            label: mode === 'resize' ? `${target.w} x ${target.h}` : '',
+            valid,
+        };
+    }
+
+    /**
+     * Rectangulo a marcar en rojo cuando no cabe: el que se intentaba ocupar.
+     *
+     * @param {object} layout
+     * @param {string} id
+     * @param {{col: number, row: number, w?: number, h?: number}} cells
+     * @param {'move' | 'resize'} mode
+     * @returns {{col: number, row: number, w: number, h: number} | null}
+     */
+    _invalidTarget(layout, id, cells, mode) {
+        const entry = layout.widgets.find(widget => widget.id === id);
+        if (!entry)
+            return null;
+        const size = mode === 'move' ? {w: entry.w, h: entry.h} : {w: cells.w, h: cells.h};
+        return clampRect({col: cells.col, row: cells.row, ...size}, this._geometry.cols, this._geometry.rows);
+    }
+
+    /**
+     * En modo libre no hay posiciones invalidas; solo se indica el tamano.
+     *
+     * @param {string} id
+     * @param {'move' | 'resize'} mode
+     * @param {{x: number, y: number, width: number, height: number}} rect
+     * @returns {{rect: object, label: string, valid: boolean} | null}
+     */
+    _freePreview(id, mode, rect) {
+        if (mode === 'move')
+            return null;
+        const entry = this._dragLayout.widgets.find(widget => widget.id === id);
+        if (!entry)
+            return null;
+        const area = clampFreeRect({...rect, x: rect.x - this._geometry.originX, y: rect.y - this._geometry.originY},
+            {width: this._geometry.width, height: this._geometry.height}, this._minPixelSize(entry));
+        return {
+            rect: {...area, x: area.x + this._geometry.originX, y: area.y + this._geometry.originY},
+            label: `${area.width} x ${area.height}`,
+            valid: true,
+        };
+    }
+
+    _endDragPreview() {
+        this._dragLayout = null;
+        this._preview?.hideRect();
     }
 
     /**

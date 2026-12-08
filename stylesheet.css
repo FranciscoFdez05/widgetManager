@@ -20,7 +20,8 @@
 }
 
 .wm-edit-button {
-  margin: 6px;
+  /* Separado de la esquina para no tapar su tirador. */
+  margin: 16px;
   padding: 4px;
   border-radius: 99px;
   background-color: rgba(0, 0, 0, 0.55);
@@ -31,13 +32,74 @@
   background-color: rgba(0, 0, 0, 0.8);
 }
 
-.wm-resize-handle {
-  width: 18px;
-  height: 18px;
-  margin: 4px;
-  border-right: 3px solid rgba(255, 255, 255, 0.8);
-  border-bottom: 3px solid rgba(255, 255, 255, 0.8);
-  border-radius: 0 0 8px 0;
+/* Tiradores de redimensionado: la zona sensible es mas grande que la
+   marca visible para que sea facil de agarrar. */
+.wm-resize-side.wm-resize-n,
+.wm-resize-side.wm-resize-s {
+  height: 12px;
+  margin: 0 20px;
+}
+
+.wm-resize-side.wm-resize-e,
+.wm-resize-side.wm-resize-w {
+  width: 12px;
+  margin: 20px 0;
+}
+
+.wm-resize-corner {
+  width: 20px;
+  height: 20px;
+}
+
+.wm-resize-knob {
+  background-color: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 99px;
+}
+
+.wm-resize-knob-n,
+.wm-resize-knob-s {
+  width: 28px;
+  height: 6px;
+}
+
+.wm-resize-knob-e,
+.wm-resize-knob-w {
+  width: 6px;
+  height: 28px;
+}
+
+.wm-resize-knob-ne,
+.wm-resize-knob-nw,
+.wm-resize-knob-se,
+.wm-resize-knob-sw {
+  width: 10px;
+  height: 10px;
+}
+
+.wm-frame:dragging .wm-resize-knob {
+  background-color: #ffffff;
+}
+
+/* Silueta de donde quedara el widget al soltarlo */
+.wm-drag-preview {
+  border: 2px solid rgba(120, 174, 237, 0.9);
+  border-radius: 18px;
+  background-color: rgba(120, 174, 237, 0.18);
+}
+
+.wm-drag-preview:invalid {
+  border-color: rgba(237, 51, 59, 0.9);
+  background-color: rgba(237, 51, 59, 0.18);
+}
+
+.wm-drag-preview-label {
+  padding: 4px 10px;
+  border-radius: 99px;
+  background-color: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  font-weight: 700;
+  font-feature-settings: "tnum";
 }
 
 .wm-icon-button {

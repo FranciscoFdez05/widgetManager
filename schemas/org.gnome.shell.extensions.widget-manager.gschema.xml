@@ -132,6 +132,14 @@
       <default>true</default>
       <summary>Mostrar el menu de ajustes rapidos (red, sonido, bateria)</summary>
     </key>
+    <key name="topbar-show-keyboard" type="b">
+      <default>true</default>
+      <summary>Mostrar el indicador de la distribucion de teclado</summary>
+    </key>
+    <key name="topbar-show-a11y" type="b">
+      <default>true</default>
+      <summary>Mostrar el menu de accesibilidad</summary>
+    </key>
     <key name="topbar-style" type="s">
       <choices>
         <choice value="docked"/>

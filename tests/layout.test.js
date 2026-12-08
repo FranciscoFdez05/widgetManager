@@ -7,6 +7,7 @@ import {
     applyWidgetAction,
     moveWidget,
     resizeWidget,
+    setGridRect,
 } from '../core/layoutActions.js';
 import {
     createWidgetEntry,
@@ -175,4 +176,41 @@ describe('LayoutStore', () => {
  */
 function collidesWith(a, b) {
     return a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
+}
+
+describe('setGridRect', () => {
+    const base = layoutOf(entry('a', 'clock', 2, 0, 2, 1), entry('b', 'notes', 6, 0, 2, 2));
+
+    it('mueve y redimensiona a la vez', () => {
+        const result = setGridRect(base, 'a', {col: 1, row: 1, w: 4, h: 2}, 10, 6);
+        assert.deepEqual(pick(result, 'a'), {col: 1, row: 1, w: 4, h: 2});
+    });
+
+    it('aplica el tamano minimo del tipo', () => {
+        const result = setGridRect(base, 'b', {col: 6, row: 0, w: 1, h: 1}, 10, 6);
+        assert.deepEqual(pick(result, 'b'), {col: 6, row: 0, w: 2, h: 2});
+    });
+
+    it('ajusta el rectangulo a la rejilla', () => {
+        const result = setGridRect(base, 'a', {col: 8, row: 5, w: 4, h: 2}, 10, 6);
+        assert.deepEqual(pick(result, 'a'), {col: 6, row: 4, w: 4, h: 2});
+    });
+
+    it('devuelve la misma disposicion si choca con otro widget', () => {
+        assert.equal(setGridRect(base, 'a', {col: 2, row: 0, w: 5, h: 1}, 10, 6), base);
+    });
+
+    it('devuelve la misma disposicion si el widget no existe', () => {
+        assert.equal(setGridRect(base, 'x', {col: 0, row: 0, w: 2, h: 2}, 10, 6), base);
+    });
+});
+
+/**
+ * @param {object} layout
+ * @param {string} id
+ * @returns {{col: number, row: number, w: number, h: number}}
+ */
+function pick(layout, id) {
+    const {col, row, w, h} = layout.widgets.find(widget => widget.id === id);
+    return {col, row, w, h};
 }

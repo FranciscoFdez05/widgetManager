@@ -107,6 +107,36 @@ export function resizeWidget(layout, widgetId, size, cols, rows) {
 }
 
 /**
+ * Coloca un widget en un rectangulo de celdas (posicion y tamano a la vez),
+ * respetando su minimo y sin solapar a otros. Es lo que hace falta al
+ * redimensionar desde el borde izquierdo o superior, que tambien desplazan
+ * el widget.
+ *
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {string} widgetId
+ * @param {{col: number, row: number, w: number, h: number}} rect
+ * @param {number} cols
+ * @param {number} rows
+ * @returns {import('./layoutModel.js').Layout} La misma disposicion (identica) si no cabe.
+ */
+export function setGridRect(layout, widgetId, rect, cols, rows) {
+    const widget = layout.widgets.find(candidate => candidate.id === widgetId);
+    if (!widget)
+        return layout;
+
+    const minSize = getWidgetType(widget.type).minSize;
+    const candidate = clampRect({
+        col: rect.col,
+        row: rect.row,
+        w: Math.max(rect.w, minSize.w),
+        h: Math.max(rect.h, minSize.h),
+    }, cols, rows);
+    if (collides(candidate, layout.widgets, widgetId))
+        return layout;
+    return updateWidget(layout, widgetId, candidate);
+}
+
+/**
  * Mueve un widget a una celda; si esta ocupada, al hueco libre mas cercano.
  *
  * @param {import('./layoutModel.js').Layout} layout

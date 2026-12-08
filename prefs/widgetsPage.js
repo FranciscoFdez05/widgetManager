@@ -11,9 +11,12 @@ import {PLACEMENT_MODES, resolvePlacementMode} from '../core/freePlacement.js';
 import {addWidgetInFreeSlot, applyGlobalAction} from '../core/layoutActions.js';
 import {removeWidget, replaceWidgets, updateWidget} from '../core/layoutModel.js';
 import {LayoutStore} from '../core/layoutStore.js';
-import {CARD_STYLES, getWidgetType, WIDGET_TYPES} from '../core/widgetCatalog.js';
+import {widgetVariantSketch} from '../core/previewSketches.js';
+import {readTheme} from '../core/theme.js';
+import {CARD_STYLES, getWidgetType, resolveVariant, WIDGET_TYPES} from '../core/widgetCatalog.js';
 import {ProfilesGroup} from './profilesGroup.js';
 import {choiceRow, group} from './rows.js';
+import {SketchGallery} from './sketchGallery.js';
 
 const GLOBAL_ACTION_BUTTONS = [
     ['autoArrange', 'Auto-ordenar', 'Recoloca todos los widgets en filas, sin huecos'],
@@ -21,6 +24,10 @@ const GLOBAL_ACTION_BUTTONS = [
     ['alignAllRows', 'Alinear filas', 'Iguala el borde superior de los widgets que comparten fila'],
 ];
 const DEFAULT_STYLE = {cardOpacity: 0.85, cornerRadius: 18};
+/** Claves de color cuyos cambios obligan a redibujar los bocetos. */
+const PALETTE_KEYS = ['card-color', 'foreground-color', 'accent-color'];
+const CATALOG_TILE = {width: 150, height: 100};
+const VARIANT_TILE = {width: 130, height: 90};
 const PLACEMENT_CHOICES = [
     [PLACEMENT_MODES.GRID, 'Rejilla'],
     [PLACEMENT_MODES.FREE, 'Libre'],
@@ -76,17 +83,28 @@ export class WidgetsPageController {
         this._window.add_toast(new Adw.Toast({title: message, timeout: 3}));
     }
 
-    /** @returns {Adw.PreferencesGroup} */
+    /** @returns {import('./sketchView.js').SketchPalette} Colores del tema de los widgets. */
+    _palette() {
+        const theme = readTheme(this._settings);
+        return {background: theme.cardColor, foreground: theme.foregroundColor, accent: theme.accentColor};
+    }
+
+    /**
+     * Galeria de tipos de widget: cada tarjeta muestra el boceto del modelo
+     * por defecto y al pulsarla se anade el widget al escritorio.
+     *
+     * @returns {Adw.PreferencesGroup}
+     */
     _buildAddGroup() {
-        const addGroup = group('Anadir widget');
-        const typeRow = new Adw.ComboRow({
-            title: 'Tipo',
-            model: Gtk.StringList.new(WIDGET_TYPES.map(type => type.name)),
+        const addGroup = group('Anadir widget', 'Pulsa un widget para anadirlo al escritorio.');
+        const gallery = new SketchGallery({
+            items: WIDGET_TYPES.map(({type, name}) => ({id: type, label: name, sketch: widgetVariantSketch(type)})),
+            getPalette: () => this._palette(),
+            tileSize: CATALOG_TILE,
+            onChoose: type => this._addWidget(type),
+            watch: {settings: this._settings, keys: PALETTE_KEYS},
         });
-        const addButton = new Gtk.Button({label: 'Anadir', valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
-        addButton.connect('clicked', () => this._addWidget(WIDGET_TYPES[typeRow.selected].type));
-        typeRow.add_suffix(addButton);
-        addGroup.add(typeRow);
+        addGroup.add(gallery.widget);
         return addGroup;
     }
 
@@ -203,8 +221,7 @@ export class WidgetsPageController {
                 : clearStyle(layout, entry.id));
         });
 
-        row.add_row(this._entryChoiceRow(entry, 'variant', 'Modelo',
-            widgetType.variants.map(({id, name}) => [id, name])));
+        row.add_row(this._buildVariantGallery(entry, widgetType));
         row.add_row(this._entryChoiceRow(entry, 'cardStyle', 'Tarjeta', CARD_STYLES));
 
         for (const field of widgetType.configFields)
@@ -231,7 +248,29 @@ export class WidgetsPageController {
     }
 
     /**
-     * Desplegable para un campo de primer nivel del widget (modelo o tarjeta).
+     * Galeria con un boceto de cada modelo del widget.
+     *
+     * @param {import('../core/layoutModel.js').WidgetEntry} entry
+     * @param {import('../core/widgetCatalog.js').WidgetType} widgetType
+     * @returns {Gtk.Box} Titulo y galeria.
+     */
+    _buildVariantGallery(entry, widgetType) {
+        const gallery = new SketchGallery({
+            items: widgetType.variants.map(({id, name}) => ({id, label: name, sketch: widgetVariantSketch(entry.type, id)})),
+            getPalette: () => this._palette(),
+            tileSize: VARIANT_TILE,
+            selected: resolveVariant(entry.type, entry.variant),
+            onChoose: variant => this._store.update(layout => updateWidget(layout, entry.id, {variant})),
+            watch: {settings: this._settings, keys: PALETTE_KEYS},
+        });
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, margin_top: 8, margin_start: 12, margin_end: 12});
+        box.append(new Gtk.Label({label: 'Modelo', xalign: 0}));
+        box.append(gallery.widget);
+        return box;
+    }
+
+    /**
+     * Desplegable para un campo de primer nivel del widget (la tarjeta).
      *
      * @param {import('../core/layoutModel.js').WidgetEntry} entry
      * @param {'variant' | 'cardStyle'} key

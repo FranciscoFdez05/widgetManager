@@ -104,6 +104,29 @@ export class GridGeometry {
             h: clamp(Math.round((height + this.gap) / this.pitch), 1, this.rows),
         };
     }
+
+    /**
+     * Celdas que mejor encajan con un rectangulo en pixeles. Se redondea cada
+     * borde por separado: al estirar desde la izquierda o desde arriba, el
+     * borde contrario se queda en su linea de la rejilla en vez de moverse
+     * por redondear posicion y tamano de forma independiente.
+     *
+     * @param {{x: number, y: number, width: number, height: number}} rect
+     * @returns {{col: number, row: number, w: number, h: number}} Siempre dentro de la rejilla.
+     *
+     * @example
+     * // pitch 60, origen (10, 20)
+     * geometry.pixelRectToCells({x: 70, y: 20, width: 110, height: 50});
+     * // => {col: 1, row: 0, w: 2, h: 1}
+     */
+    pixelRectToCells({x, y, width, height}) {
+        const col = clamp(Math.round((x - this.originX) / this.pitch), 0, this.cols - 1);
+        const row = clamp(Math.round((y - this.originY) / this.pitch), 0, this.rows - 1);
+        // El borde final de N celdas esta en N*pitch - gap, de ahi el +gap.
+        const colEnd = clamp(Math.round((x + width + this.gap - this.originX) / this.pitch), col + 1, this.cols);
+        const rowEnd = clamp(Math.round((y + height + this.gap - this.originY) / this.pitch), row + 1, this.rows);
+        return {col, row, w: colEnd - col, h: rowEnd - row};
+    }
 }
 
 /**

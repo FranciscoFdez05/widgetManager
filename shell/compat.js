@@ -6,6 +6,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 // GNOME 48 sustituye St.BoxLayout:vertical por :orientation y marca la
@@ -50,4 +51,34 @@ export function makeScrollView(content, params = {}) {
     else
         scrollView.set_child(content);
     return scrollView;
+}
+
+// GNOME 47 renombra los cursores de Mutter a los nombres de CSS
+// (NORTH_RESIZE pasa a N_RESIZE, MOVE_OR_RESIZE_WINDOW a MOVE). Las
+// esquinas mantienen el nombre en todas las versiones.
+const CURSOR_NAMES = Object.freeze({
+    n: ['N_RESIZE', 'NORTH_RESIZE'],
+    s: ['S_RESIZE', 'SOUTH_RESIZE'],
+    e: ['E_RESIZE', 'EAST_RESIZE'],
+    w: ['W_RESIZE', 'WEST_RESIZE'],
+    ne: ['NE_RESIZE'],
+    nw: ['NW_RESIZE'],
+    se: ['SE_RESIZE'],
+    sw: ['SW_RESIZE'],
+    move: ['MOVE', 'MOVE_OR_RESIZE_WINDOW'],
+});
+
+/**
+ * Cambia el cursor del puntero en cualquier version. Si el cursor no existe
+ * en esta version se usa el normal, que es preferible a fallar.
+ *
+ * @param {keyof CURSOR_NAMES | 'default'} name - Tirador (n, se...), `move` o `default`.
+ */
+export function setPointerCursor(name) {
+    const candidates = CURSOR_NAMES[name] ?? [];
+    const cursor = candidates.map(candidate => Meta.Cursor[candidate])
+        .find(value => value !== undefined) ?? Meta.Cursor.DEFAULT;
+    // El cursor es solo una pista visual: sin esta API se redimensiona igual.
+    if (typeof global.display.set_cursor === 'function')
+        global.display.set_cursor(cursor);
 }

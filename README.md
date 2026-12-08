@@ -36,7 +36,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   | Reloj mundial | Hora en varias zonas horarias con indicador de dia +1/-1 | Abre GNOME Relojes |
 
   Cada widget se configura en Preferencias > Widgets (ciudad, feeds, usuario, zonas, duraciones, aplicacion a abrir...).
-- **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets:
+- **Modelos**: cada widget tiene varias formas de mostrarse, que se eligen desde su menu en modo edicion o en Preferencias > Widgets, donde cada modelo aparece como un boceto con los colores del tema. La seccion "Anadir widget" es tambien una galeria de bocetos: se pulsa el widget para anadirlo:
 
   | Widget | Modelos |
   |---|---|
@@ -59,7 +59,8 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
 
   Cada widget recuerda su posicion en los dos modos, asi que cambiar de uno a otro no pierde nada. La primera vez que se pasa a libre, los widgets aparecen donde estaban en la rejilla.
 - **Modo edicion** (`Super+Alt+W` o desde preferencias):
-  - arrastrar para mover y esquina inferior derecha para redimensionar;
+  - arrastrar para mover y estirar o encoger desde cualquier borde o esquina para redimensionar, con el cursor de redimensionar al pasar por encima;
+  - mientras se arrastra, una silueta marca donde quedara el widget y su tamano (celdas con rejilla, pixeles en modo libre); si choca con otro widget se pinta en rojo y al soltar vuelve a su sitio;
   - menu de cada widget: modelo, tarjeta, tamanos predefinidos (2x2, 4x2, 4x4, 6x2, 2x4, 6x4) y eliminar;
   - con rejilla, ademas: alinear la fila o la columna con ese widget (arriba, centro, abajo / izquierda, centro, derecha) e igualar altura o anchura;
   - en modo libre, ademas: traer al frente y enviar al fondo.
@@ -69,8 +70,10 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
 - **Barra superior**:
   - estilo pegada arriba o en bloque flotante (separacion con los bordes, radio, borde y sombra) y altura;
   - color y opacidad, con transparencia dinamica opcional: otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar);
-  - mostrar u ocultar Actividades, reloj y ajustes rapidos, y posicion del reloj.
-- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con tres disenos:
+  - vista previa en vivo en las preferencias, con un boton que simula una ventana maximizada para ver la transparencia dinamica;
+  - que mostrar: Actividades, reloj (posicion, dia de la semana, fecha y segundos), ajustes rapidos, distribucion de teclado, menu de accesibilidad y menu de aplicaciones.
+    El formato del reloj edita las claves del sistema `clock-show-weekday`, `clock-show-date` y `clock-show-seconds` de `org.gnome.desktop.interface`, por lo que afecta a toda la sesion.
+- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con tres disenos, que en Preferencias > Menu se eligen pulsando su boceto (pintado con los colores del menu):
   - clasico: categorias a la izquierda y aplicaciones a la derecha;
   - rejilla: favoritos anclados, mas usadas y lista completa;
   - compacto: una sola lista.
@@ -224,7 +227,7 @@ No hay variables de entorno.
 | `cell-size`, `cell-gap`, `grid-margin`, `monitor-index` | Geometria de la rejilla |
 | `card-color`, `card-opacity`, `foreground-color`, `accent-color`, `corner-radius`, `font-family` | Tema de las tarjetas |
 | `clock-24h`, `calendar-first-day` | Formato |
-| `topbar-*` | Barra superior: estilo (`topbar-style`), altura, bloque flotante, fondo y transparencia dinamica, elementos visibles |
+| `topbar-*` | Barra superior: estilo (`topbar-style`), altura, bloque flotante, fondo y transparencia dinamica, elementos visibles (`topbar-show-activities`, `-clock`, `-quick-settings`, `-keyboard`, `-a11y`) |
 | `appmenu-*` | Menu de aplicaciones: diseno, posicion, boton, tamano, apariencia y contenido |
 | `toggle-edit-mode` | Atajo del modo edicion |
 | `appmenu-toggle` | Atajo del menu de aplicaciones |
@@ -290,7 +293,9 @@ Para anadir un widget nuevo: crear la clase en `widgets/` heredando de
 `BaseWidget`, registrarla en `widgets/index.js` y anadir su entrada en
 `core/widgetCatalog.js`, con sus modelos en `variants` (el primero es el
 de por defecto). La clase lee el modelo elegido en `this.variant` dentro
-de `buildContent()`. Los dibujos con Cairo (esferas, anillos, arcos) estan
+de `buildContent()`. Cada modelo necesita ademas su boceto para la
+galeria de preferencias en `core/previewSketches.js` (los tests fallan si
+falta). Los dibujos con Cairo (esferas, anillos, arcos) estan
 en `shell/drawing.js` y sus calculos en `core/widgetGraphics.js`.
 
 ## Limitaciones conocidas

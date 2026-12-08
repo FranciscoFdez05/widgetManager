@@ -18,6 +18,8 @@ const TOGGLEABLE_ITEMS = Object.freeze({
     'topbar-show-activities': 'activities',
     'topbar-show-clock': 'dateMenu',
     'topbar-show-quick-settings': 'quickSettings',
+    'topbar-show-keyboard': 'keyboard',
+    'topbar-show-a11y': 'a11y',
 });
 
 export class TopBarController {

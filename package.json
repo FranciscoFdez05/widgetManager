@@ -1,6 +1,6 @@
 {
   "name": "widget-manager",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Herramientas de desarrollo (tests y comprobacion de sintaxis). No forma parte de la extension instalada.",
   "type": "module",

@@ -1,11 +1,18 @@
 /**
- * Pagina "Barra superior".
+ * Pagina "Barra superior": vista previa en vivo, que elementos mostrar,
+ * forma (pegada o en bloque), fondo y transparencia dinamica.
+ *
+ * El orden sigue la frecuencia de uso: primero lo que se ve (vista previa
+ * y contenido) y despues el estilo. Las opciones que no aplican al estilo
+ * elegido se ocultan en lugar de quedar en gris, para no confundir.
  */
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk';
 
 import {choiceRow, colorRow, group, spinRow, switchRow} from './rows.js';
+import {TopBarPreview} from './topBarPreview.js';
 
 const PANEL_STYLE_CHOICES = [
     ['docked', 'Pegada arriba'],
@@ -18,93 +25,224 @@ const CLOCK_POSITIONS = [
     ['right', 'Derecha'],
 ];
 
+/** Claves de org.gnome.desktop.interface que controlan el texto del reloj. */
+const SYSTEM_CLOCK_SWITCHES = [
+    ['clock-show-weekday', 'Dia de la semana'],
+    ['clock-show-date', 'Fecha'],
+    ['clock-show-seconds', 'Segundos'],
+];
+
+const PERCENT_SLIDER_WIDTH = 220;
+
 /**
  * @param {Gio.Settings} settings
  * @returns {Adw.PreferencesPage}
  */
 export function buildTopBarPage(settings) {
     const page = new Adw.PreferencesPage({title: 'Barra superior', icon_name: 'go-top-symbolic'});
+    const preview = new TopBarPreview(settings);
 
-    const mainGroup = group('Barra superior',
-        'Si otra extension (Just Perfection, Blur my Shell) tambien modifica la barra, los ajustes pueden pisarse entre si.');
-    mainGroup.add(switchRow(settings, 'topbar-enabled', 'Personalizar la barra superior'));
-    page.add(mainGroup);
+    page.add(buildPreviewGroup(preview));
+    page.add(buildMainGroup(settings));
 
-    const styleGroup = group('Estilo');
-    styleGroup.add(choiceRow({
-        settings,
-        key: 'topbar-style',
-        title: 'Estilo de la barra',
-        choices: PANEL_STYLE_CHOICES,
-        read: () => settings.get_string('topbar-style'),
-        write: value => settings.set_string('topbar-style', value),
-    }));
-    styleGroup.add(spinRow(settings, 'topbar-height', 'Altura (px)', {lower: 0, upper: 64, step: 1},
-        '0 = la del tema'));
-    page.add(styleGroup);
+    const contentGroup = buildContentGroup(settings, preview.interfaceSettings);
+    const shapeGroup = buildShapeGroup(settings);
+    const floatingGroup = buildFloatingGroup(settings);
+    const backgroundGroup = buildBackgroundGroup(settings);
+    for (const dependent of [contentGroup, shapeGroup, floatingGroup, backgroundGroup])
+        page.add(dependent);
 
-    const floatingGroup = group('Bloque flotante', 'Solo se aplica con el estilo "En bloque".');
-    floatingGroup.add(spinRow(settings, 'topbar-margin', 'Separacion con los bordes (px)', {lower: 0, upper: 48, step: 1}));
-    floatingGroup.add(spinRow(settings, 'topbar-radius', 'Radio de las esquinas (px)', {lower: 0, upper: 32, step: 1}));
-    floatingGroup.add(spinRow(settings, 'topbar-border-width', 'Grosor del borde (px)', {lower: 0, upper: 6, step: 1},
-        '0 = sin borde'));
-    floatingGroup.add(colorRow(settings, 'topbar-border-color', 'Color del borde'));
-    floatingGroup.add(spinRow(settings, 'topbar-border-opacity', 'Opacidad del borde',
-        {lower: 0, upper: 1, step: 0.05, digits: 2}));
-    floatingGroup.add(switchRow(settings, 'topbar-shadow', 'Sombra'));
-    page.add(floatingGroup);
-
-    const backgroundGroup = group('Fondo');
-    backgroundGroup.add(colorRow(settings, 'topbar-color', 'Color'));
-    backgroundGroup.add(spinRow(settings, 'topbar-opacity', 'Opacidad', {lower: 0, upper: 1, step: 0.05, digits: 2},
-        '0 = totalmente transparente'));
-    backgroundGroup.add(switchRow(settings, 'topbar-dynamic-opacity', 'Transparencia dinamica',
-        'Usa otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar)'));
-    const windowOpacityRow = spinRow(settings, 'topbar-window-opacity', 'Opacidad con una ventana tocando la barra',
-        {lower: 0, upper: 1, step: 0.05, digits: 2});
-    backgroundGroup.add(windowOpacityRow);
-    page.add(backgroundGroup);
-
-    const itemsGroup = group('Elementos visibles');
-    itemsGroup.add(switchRow(settings, 'topbar-show-activities', 'Actividades / espacios de trabajo'));
-    itemsGroup.add(switchRow(settings, 'topbar-show-clock', 'Reloj'));
-    itemsGroup.add(choiceRow({
-        settings,
-        key: 'topbar-clock-position',
-        title: 'Posicion del reloj',
-        choices: CLOCK_POSITIONS,
-        read: () => settings.get_string('topbar-clock-position'),
-        write: value => settings.set_string('topbar-clock-position', value),
-    }));
-    itemsGroup.add(switchRow(settings, 'topbar-show-quick-settings', 'Ajustes rapidos (red, sonido, bateria)'));
-    page.add(itemsGroup);
-
-    // Los grupos dependientes solo tienen efecto con el interruptor general.
-    settings.bind('topbar-enabled', styleGroup, 'sensitive', Gio.SettingsBindFlags.GET);
-    settings.bind('topbar-enabled', backgroundGroup, 'sensitive', Gio.SettingsBindFlags.GET);
-    settings.bind('topbar-enabled', itemsGroup, 'sensitive', Gio.SettingsBindFlags.GET);
-    settings.bind('topbar-dynamic-opacity', windowOpacityRow, 'sensitive', Gio.SettingsBindFlags.GET);
-    syncSensitivity(settings, floatingGroup,
-        () => settings.get_boolean('topbar-enabled') && settings.get_string('topbar-style') === 'floating',
-        ['topbar-enabled', 'topbar-style']);
+    // Sin personalizar, la extension no toca la barra: el resto no aplica.
+    for (const dependent of [contentGroup.customRows, shapeGroup, floatingGroup, backgroundGroup].flat())
+        settings.bind('topbar-enabled', dependent, 'sensitive', Gio.SettingsBindFlags.GET);
+    syncWhen(settings, ['topbar-style'], () => {
+        floatingGroup.visible = settings.get_string('topbar-style') === 'floating';
+    }, floatingGroup);
 
     return page;
 }
 
 /**
- * Activa o desactiva un widget segun una condicion de varias claves, algo
- * que `Gio.Settings.bind` no puede expresar.
+ * @param {TopBarPreview} preview
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildPreviewGroup(preview) {
+    const previewGroup = group('Vista previa',
+        'Se actualiza con cada ajuste. El boton de la derecha simula una ventana maximizada.');
+    previewGroup.header_suffix = preview.windowToggle;
+    previewGroup.add(preview.widget);
+    return previewGroup;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildMainGroup(settings) {
+    const mainGroup = group('',
+        'Si otra extension (Just Perfection, Blur my Shell) tambien modifica la barra, los ajustes pueden pisarse entre si.');
+    mainGroup.add(switchRow(settings, 'topbar-enabled', 'Personalizar la barra superior',
+        'Desactivado, se usa la barra del tema sin cambios'));
+    return mainGroup;
+}
+
+/**
+ * Grupo "Que mostrar". Devuelve en `customRows` las filas que dependen de
+ * `topbar-enabled`; el menu de aplicaciones funciona aunque no se
+ * personalice la barra y queda fuera.
  *
  * @param {Gio.Settings} settings
- * @param {Gtk.Widget} widget
- * @param {() => boolean} isSensitive
- * @param {Array<string>} keys - Claves que pueden cambiar la condicion.
+ * @param {Gio.Settings | null} interfaceSettings - Ajustes del reloj del sistema.
+ * @returns {Adw.PreferencesGroup & {customRows: Array<Gtk.Widget>}}
  */
-function syncSensitivity(settings, widget, isSensitive, keys) {
-    const sync = () => {
-        widget.sensitive = isSensitive();
-    };
-    sync();
-    const handlerIds = keys.map(key => settings.connect(`changed::${key}`, sync));
-    widget.connect('destroy', () => handlerIds.forEach(id => settings.disconnect(id)));
+function buildContentGroup(settings, interfaceSettings) {
+    const contentGroup = group('Que mostrar', 'Elementos visibles en la barra y su posicion.');
+    const customRows = [
+        switchRow(settings, 'topbar-show-activities', 'Actividades', 'Boton de espacios de trabajo, a la izquierda'),
+        buildClockRow(settings, interfaceSettings),
+        switchRow(settings, 'topbar-show-quick-settings', 'Ajustes rapidos', 'Red, sonido, bateria y apagado'),
+        switchRow(settings, 'topbar-show-keyboard', 'Distribucion de teclado',
+            'GNOME solo la muestra si hay mas de una distribucion configurada'),
+        switchRow(settings, 'topbar-show-a11y', 'Menu de accesibilidad',
+            'GNOME solo lo muestra si esta activado en Ajustes > Accesibilidad'),
+    ];
+    customRows.forEach(row => contentGroup.add(row));
+    contentGroup.add(switchRow(settings, 'appmenu-enabled', 'Menu de aplicaciones',
+        'Diseno, icono y posicion en la pestana Menu'));
+    contentGroup.customRows = customRows;
+    return contentGroup;
+}
+
+/**
+ * Fila desplegable del reloj: su interruptor lo muestra u oculta y dentro
+ * estan la posicion y el formato.
+ *
+ * @param {Gio.Settings} settings
+ * @param {Gio.Settings | null} interfaceSettings
+ * @returns {Adw.ExpanderRow}
+ */
+function buildClockRow(settings, interfaceSettings) {
+    const row = new Adw.ExpanderRow({
+        title: 'Reloj',
+        subtitle: 'Posicion y formato',
+        show_enable_switch: true,
+    });
+    settings.bind('topbar-show-clock', row, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
+    row.add_row(choiceRow({
+        settings,
+        key: 'topbar-clock-position',
+        title: 'Posicion',
+        choices: CLOCK_POSITIONS,
+        read: () => settings.get_string('topbar-clock-position'),
+        write: value => settings.set_string('topbar-clock-position', value),
+    }));
+    // El formato es un ajuste del sistema: GNOME no permite cambiarlo por
+    // extension, asi que se edita la clave original y afecta a toda la sesion.
+    if (interfaceSettings) {
+        for (const [key, title] of SYSTEM_CLOCK_SWITCHES)
+            row.add_row(switchRow(interfaceSettings, key, title, 'Ajuste del sistema'));
+    }
+    return row;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildShapeGroup(settings) {
+    const shapeGroup = group('Forma');
+    shapeGroup.add(choiceRow({
+        settings,
+        key: 'topbar-style',
+        title: 'Estilo',
+        subtitle: 'En bloque, la barra se separa de los bordes con esquinas redondeadas',
+        choices: PANEL_STYLE_CHOICES,
+        read: () => settings.get_string('topbar-style'),
+        write: value => settings.set_string('topbar-style', value),
+    }));
+    shapeGroup.add(spinRow(settings, 'topbar-height', 'Altura (px)', {lower: 0, upper: 64, step: 1},
+        '0 = la del tema'));
+    return shapeGroup;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildFloatingGroup(settings) {
+    const floatingGroup = group('Bloque flotante');
+    floatingGroup.add(spinRow(settings, 'topbar-margin', 'Separacion con los bordes (px)', {lower: 0, upper: 48, step: 1}));
+    floatingGroup.add(spinRow(settings, 'topbar-radius', 'Radio de las esquinas (px)', {lower: 0, upper: 32, step: 1}));
+    floatingGroup.add(switchRow(settings, 'topbar-shadow', 'Sombra'));
+
+    const borderRow = new Adw.ExpanderRow({title: 'Borde', subtitle: 'Grosor, color y opacidad'});
+    borderRow.add_row(spinRow(settings, 'topbar-border-width', 'Grosor (px)', {lower: 0, upper: 6, step: 1},
+        '0 = sin borde'));
+    borderRow.add_row(colorRow(settings, 'topbar-border-color', 'Color'));
+    borderRow.add_row(percentRow(settings, 'topbar-border-opacity', 'Opacidad'));
+    floatingGroup.add(borderRow);
+    return floatingGroup;
+}
+
+/**
+ * @param {Gio.Settings} settings
+ * @returns {Adw.PreferencesGroup}
+ */
+function buildBackgroundGroup(settings) {
+    const backgroundGroup = group('Fondo');
+    backgroundGroup.add(colorRow(settings, 'topbar-color', 'Color'));
+    backgroundGroup.add(percentRow(settings, 'topbar-opacity', 'Opacidad', '0 % = totalmente transparente'));
+
+    const dynamicRow = new Adw.ExpanderRow({
+        title: 'Transparencia dinamica',
+        subtitle: 'Otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar)',
+        show_enable_switch: true,
+    });
+    settings.bind('topbar-dynamic-opacity', dynamicRow, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
+    dynamicRow.add_row(percentRow(settings, 'topbar-window-opacity', 'Opacidad con una ventana'));
+    backgroundGroup.add(dynamicRow);
+    return backgroundGroup;
+}
+
+/**
+ * Fila con un deslizador para una clave doble 0..1 que se muestra en
+ * porcentaje, mas legible que un numero decimal.
+ *
+ * @param {Gio.Settings} settings
+ * @param {string} key - Clave doble entre 0 y 1.
+ * @param {string} title
+ * @param {string} [subtitle]
+ * @returns {Adw.ActionRow}
+ */
+function percentRow(settings, key, title, subtitle = '') {
+    const row = new Adw.ActionRow({title, subtitle});
+    const scale = new Gtk.Scale({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        adjustment: new Gtk.Adjustment({lower: 0, upper: 1, step_increment: 0.05, page_increment: 0.1}),
+        draw_value: true,
+        value_pos: Gtk.PositionType.LEFT,
+        digits: 2,
+        width_request: PERCENT_SLIDER_WIDTH,
+        valign: Gtk.Align.CENTER,
+    });
+    scale.set_format_value_func((_scale, value) => `${Math.round(value * 100)} %`);
+    settings.bind(key, scale.adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    row.add_suffix(scale);
+    return row;
+}
+
+/**
+ * Ejecuta `apply` ahora y cada vez que cambie alguna de las claves, algo
+ * que `Gio.Settings.bind` no puede expresar cuando la condicion no es una
+ * copia directa del valor.
+ *
+ * @param {Gio.Settings} settings
+ * @param {Array<string>} keys
+ * @param {() => void} apply
+ * @param {Gtk.Widget} owner - Al destruirse se desconectan las senales.
+ */
+function syncWhen(settings, keys, apply, owner) {
+    apply();
+    const handlerIds = keys.map(key => settings.connect(`changed::${key}`, apply));
+    owner.connect('destroy', () => handlerIds.forEach(id => settings.disconnect(id)));
 }
