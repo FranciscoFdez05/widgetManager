@@ -62,6 +62,32 @@ describe('GridGeometry', () => {
         assert.throws(() => new GridGeometry({originX: 0, originY: 0, width: 1, height: 1, cellSize: 10, gap: -1}), RangeError);
     });
 
+    it('centrada, reparte el sobrante a ambos lados', () => {
+        // 8 cols ocupan 470 de 500 (sobran 30); 5 filas ocupan 290 de 300 (sobran 10).
+        const centered = new GridGeometry({originX: 10, originY: 20, width: 500, height: 300, cellSize: 50, gap: 10, center: true});
+        assert.equal(centered.cols, 8);
+        assert.equal(centered.offsetX, 15);
+        assert.equal(centered.offsetY, 5);
+        assert.deepEqual(centered.cellToPixel(0, 0), {x: 25, y: 25});
+        const last = centered.cellToPixel(centered.cols - 1, centered.rows - 1);
+        // Mismo hueco a la derecha y abajo que a la izquierda y arriba.
+        assert.equal(10 + 500 - (last.x + 50), 15);
+        assert.equal(20 + 300 - (last.y + 50), 5);
+        assert.deepEqual(centered.pixelToCell(25 + 2 * 60, 25 + 60), {col: 2, row: 1});
+        assert.deepEqual(centered.pixelRectToCells({x: 85, y: 25, width: 110, height: 50}), {col: 1, row: 0, w: 2, h: 1});
+    });
+
+    it('sin centrar no desplaza las celdas', () => {
+        assert.equal(geometry.offsetX, 0);
+        assert.equal(geometry.offsetY, 0);
+    });
+
+    it('centrada con zona menor que una celda no da desplazamiento negativo', () => {
+        const tiny = new GridGeometry({originX: 0, originY: 0, width: 5, height: 5, cellSize: 50, gap: 0, center: true});
+        assert.equal(tiny.offsetX, 0);
+        assert.equal(tiny.offsetY, 0);
+    });
+
     it('tiene al menos una celda aunque no quepa ninguna', () => {
         const tiny = new GridGeometry({originX: 0, originY: 0, width: 5, height: 5, cellSize: 50, gap: 0});
         assert.equal(tiny.cols, 1);

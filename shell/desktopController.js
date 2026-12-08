@@ -138,6 +138,7 @@ export class DesktopController {
             height: Math.max(0, workArea.height - 2 * margin),
             cellSize: this._settings.get_int('cell-size'),
             gap: this._settings.get_int('cell-gap'),
+            center: true,
         });
         this._publishGridSize();
         this._overlay.setGeometry(this._geometry);

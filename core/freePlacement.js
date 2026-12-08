@@ -62,8 +62,8 @@ export function resolveFreeRect(entry, geometry, minSize) {
 
     const {width, height} = geometry.spanToPixels(entry.w, entry.h);
     return clampFreeRect({
-        x: entry.col * geometry.pitch,
-        y: entry.row * geometry.pitch,
+        x: geometry.offsetX + entry.col * geometry.pitch,
+        y: geometry.offsetY + entry.row * geometry.pitch,
         width,
         height,
     }, area, minSize);

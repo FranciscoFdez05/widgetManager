@@ -34,9 +34,12 @@ export class GridGeometry {
      * @param {number} params.height - Alto disponible en pixeles.
      * @param {number} params.cellSize - Lado de una celda en pixeles.
      * @param {number} params.gap - Separacion entre celdas en pixeles.
+     * @param {boolean} [params.center=false] - Reparte a ambos lados el
+     *   sobrante que no llega a una celda entera, en vez de dejarlo todo a la
+     *   derecha y abajo.
      * @throws {RangeError} Si cellSize no es positivo o gap es negativo.
      */
-    constructor({originX, originY, width, height, cellSize, gap}) {
+    constructor({originX, originY, width, height, cellSize, gap, center = false}) {
         if (!(cellSize > 0))
             throw new RangeError(`cellSize debe ser positivo: ${cellSize}`);
         if (!(gap >= 0))
@@ -54,6 +57,21 @@ export class GridGeometry {
         // N celdas ocupan N*cell + (N-1)*gap, de ahi el +gap antes de dividir.
         this.cols = Math.max(1, Math.floor((width + gap) / this.pitch));
         this.rows = Math.max(1, Math.floor((height + gap) / this.pitch));
+        // Desplazamiento de la primera celda respecto al origen de la zona.
+        // El origen no se mueve porque el modo libre guarda coordenadas
+        // relativas a el.
+        this.offsetX = center ? centeredOffset(this.width, this.cols, this.pitch, gap) : 0;
+        this.offsetY = center ? centeredOffset(this.height, this.rows, this.pitch, gap) : 0;
+    }
+
+    /** @returns {number} X en pixeles de la primera celda. */
+    get cellsX() {
+        return this.originX + this.offsetX;
+    }
+
+    /** @returns {number} Y en pixeles de la primera celda. */
+    get cellsY() {
+        return this.originY + this.offsetY;
     }
 
     /**
@@ -62,7 +80,7 @@ export class GridGeometry {
      * @returns {{x: number, y: number}} Esquina superior izquierda en pixeles.
      */
     cellToPixel(col, row) {
-        return {x: this.originX + col * this.pitch, y: this.originY + row * this.pitch};
+        return {x: this.cellsX + col * this.pitch, y: this.cellsY + row * this.pitch};
     }
 
     /**
@@ -86,8 +104,8 @@ export class GridGeometry {
      */
     pixelToCell(x, y) {
         return {
-            col: clamp(Math.round((x - this.originX) / this.pitch), 0, this.cols - 1),
-            row: clamp(Math.round((y - this.originY) / this.pitch), 0, this.rows - 1),
+            col: clamp(Math.round((x - this.cellsX) / this.pitch), 0, this.cols - 1),
+            row: clamp(Math.round((y - this.cellsY) / this.pitch), 0, this.rows - 1),
         };
     }
 
@@ -120,13 +138,26 @@ export class GridGeometry {
      * // => {col: 1, row: 0, w: 2, h: 1}
      */
     pixelRectToCells({x, y, width, height}) {
-        const col = clamp(Math.round((x - this.originX) / this.pitch), 0, this.cols - 1);
-        const row = clamp(Math.round((y - this.originY) / this.pitch), 0, this.rows - 1);
+        const col = clamp(Math.round((x - this.cellsX) / this.pitch), 0, this.cols - 1);
+        const row = clamp(Math.round((y - this.cellsY) / this.pitch), 0, this.rows - 1);
         // El borde final de N celdas esta en N*pitch - gap, de ahi el +gap.
-        const colEnd = clamp(Math.round((x + width + this.gap - this.originX) / this.pitch), col + 1, this.cols);
-        const rowEnd = clamp(Math.round((y + height + this.gap - this.originY) / this.pitch), row + 1, this.rows);
+        const colEnd = clamp(Math.round((x + width + this.gap - this.cellsX) / this.pitch), col + 1, this.cols);
+        const rowEnd = clamp(Math.round((y + height + this.gap - this.cellsY) / this.pitch), row + 1, this.rows);
         return {col, row, w: colEnd - col, h: rowEnd - row};
     }
+}
+
+/**
+ * Margen que centra `count` celdas en un eje de `length` pixeles.
+ *
+ * @param {number} length - Pixeles disponibles en el eje.
+ * @param {number} count - Celdas en el eje.
+ * @param {number} pitch - Celda mas separacion.
+ * @param {number} gap - Separacion entre celdas.
+ * @returns {number} Pixeles enteros, nunca negativo (si no cabe ni una celda).
+ */
+function centeredOffset(length, count, pitch, gap) {
+    return Math.max(0, Math.floor((length - (count * pitch - gap)) / 2));
 }
 
 /**

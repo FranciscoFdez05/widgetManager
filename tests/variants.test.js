@@ -157,6 +157,13 @@ describe('colocacion libre', () => {
         assert.deepEqual(rect, {x: 152, y: 76, width: 292, height: 140});
     });
 
+    it('sin rectangulo guardado respeta el centrado de la rejilla', () => {
+        // 13 cols ocupan 976 de 1000 (offset 12); 8 filas ocupan 596 de 600 (offset 2).
+        const geometry = new GridGeometry({originX: 24, originY: 60, width: 1000, height: 600, cellSize: 64, gap: 12, center: true});
+        const rect = resolveFreeRect(entry('a', 'clock', {col: 2, row: 1, w: 4, h: 2}), geometry, minSize);
+        assert.deepEqual(rect, {x: 164, y: 78, width: 292, height: 140});
+    });
+
     it('con rectangulo guardado lo usa, ajustado a la zona actual', () => {
         const geometry = new GridGeometry({originX: 0, originY: 0, width: 500, height: 400, cellSize: 64, gap: 12});
         const stored = entry('a', 'clock', {free: {x: 450, y: 10, width: 200, height: 100}});
