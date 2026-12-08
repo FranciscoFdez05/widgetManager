@@ -11,11 +11,8 @@
  * (fondos y pistas), `accent` (color de acento).
  */
 
-import {layoutSpec, MENU_LAYOUTS} from './appMenuModel.js';
+import {MENU_LAYOUTS} from './appMenuModel.js';
 import {WIDGET_TYPES} from './widgetCatalog.js';
-
-/** Relacion de aspecto (ancho / alto) de los bocetos de menu. */
-export const MENU_SKETCH_ASPECT = 4 / 3;
 
 /** Tonos validos de una primitiva. */
 export const SKETCH_TONES = Object.freeze(['fg', 'soft', 'faint', 'accent']);
@@ -34,6 +31,7 @@ export const SKETCH_TONES = Object.freeze(['fg', 'soft', 'faint', 'accent']);
  * @property {number} [start] - Inicio del arco en vueltas (0 = las 12).
  * @property {number} [end] - Fin del arco en vueltas.
  * @property {boolean} [fill] - Relleno (true) o solo trazo (false).
+ * @property {number} [stroke] - Grosor del trazo relativo al lado menor, si no es el normal.
  * @property {string} [text]
  * @property {number} [size] - Alto de letra relativo al alto del boceto.
  * @property {'left' | 'center' | 'right'} [align]
@@ -480,277 +478,298 @@ function contributionTone(col, row) {
     return value < 3 ? 'faint' : 'soft';
 }
 
-/**
- * Cabecera comun de los menus: campo de busqueda.
- *
- * @returns {Array<SketchShape>}
- */
-function menuSearch() {
-    return [rect(0.05, 0.05, 0.9, 0.09, 'faint', 0.5), circle(0.09, 0.095, 0.02, 'soft', false), bar(0.12, 0.08, 0.25, 'soft', 0.03)];
-}
+/** Lado de un icono de lista en los bocetos de menu, relativo al lado menor. */
+const MENU_ICON = 0.055;
+/** Alto de una linea de texto, relativo al lado menor. */
+const MENU_TEXT = 0.026;
+/** Grosor de los contornos finos (buscador, boton de apagar). */
+const THIN_STROKE = 0.012;
+/** Anchos relativos de las lineas de texto, para que no parezcan una tabla. */
+const TEXT_WIDTHS = [0.7, 0.5, 0.62, 0.42];
 
 /**
- * Pie comun de los menus: usuario y botones de sesion.
+ * Piezas de los bocetos de menu para una proporcion dada. Los tamanos se
+ * dan respecto al lado menor y se convierten a cada eje para que los
+ * iconos salgan cuadrados en bocetos verticales y apaisados.
  *
- * @returns {Array<SketchShape>}
+ * @param {number} aspect - Ancho / alto del boceto.
+ * @returns {object} Funciones que devuelven primitivas.
  */
-function menuFooter() {
-    return [
-        line(0.05, 0.86, 0.95, 0.86, 'faint'),
-        circle(0.08, 0.93, 0.025, 'accent'),
-        bar(0.12, 0.915, 0.15, 'fg', 0.03),
-        ...[0.67, 0.74, 0.81, 0.88].map(x => circle(x, 0.93, 0.02, 'soft')),
-    ];
+function menuKit(aspect) {
+    const sx = size => (aspect >= 1 ? size / aspect : size);
+    const sy = size => (aspect >= 1 ? size : size * aspect);
+    const toMinX = width => (aspect >= 1 ? width * aspect : width);
+    const toMinY = height => (aspect >= 1 ? height : height / aspect);
+    const searchH = sy(0.075);
+
+    const square = (x, y, size, tone = 'soft') => rect(x, y, sx(size), sy(size), tone, 0.22);
+    const textBar = (x, y, w, tone = 'soft') => rect(x, y, w, sy(MENU_TEXT), tone, 0.5);
+
+    /**
+     * Fila de lista: icono, texto y, si es una categoria navegable, flecha.
+     */
+    const listRow = (x, y, w, index, {arrow = false, accentFirst = false} = {}) => {
+        const textX = x + sx(MENU_ICON) + sx(0.03);
+        const textW = (x + w - textX - (arrow ? sx(0.06) : 0)) * TEXT_WIDTHS[index % TEXT_WIDTHS.length];
+        const textY = y + (sy(MENU_ICON) - sy(MENU_TEXT)) / 2;
+        const shapes = [square(x, y, MENU_ICON, accentFirst && index === 0 ? 'accent' : 'soft'), textBar(textX, textY, textW)];
+        if (arrow)
+            shapes.push(textBar(x + w - sx(0.035), textY, sx(0.035), 'fg'));
+        return shapes;
+    };
+
+    return {
+        searchH,
+        square,
+        textBar,
+        heading: (x, y, w) => textBar(x, y, w, 'fg'),
+        rows: (x, y, w, count, gap, options) =>
+            Array.from({length: count}, (_, index) => listRow(x, y + index * gap, w, index, options)).flat(),
+        labels: (x, y, w, count, gap) => Array.from({length: count}, (_, index) =>
+            textBar(x, y + index * gap, w * TEXT_WIDTHS[index % TEXT_WIDTHS.length], index === 0 ? 'fg' : 'soft')),
+        grid: (x, y, w, h, cols, rowCount, {accentFirst = true} = {}) => {
+            const cellW = w / cols;
+            const cellH = h / rowCount;
+            const size = Math.min(toMinX(cellW), toMinY(cellH)) * 0.62;
+            const shapes = [];
+            for (let row = 0; row < rowCount; row++) {
+                for (let col = 0; col < cols; col++) {
+                    const tone = accentFirst && row === 0 && col === 0 ? 'accent' : 'soft';
+                    shapes.push(square(x + col * cellW + (cellW - sx(size)) / 2, y + row * cellH + (cellH - sy(size)) / 2, size, tone));
+                }
+            }
+            return shapes;
+        },
+        search: (x, y, w) => [
+            {...rect(x, y, w, searchH, 'soft', 0.5, false), stroke: THIN_STROKE},
+            {...circle(x + sx(0.04), y + searchH / 2, 0.012, 'soft', false), stroke: THIN_STROKE},
+        ],
+        power: (x, y) => ({...circle(x, y, 0.024, 'fg', false), stroke: THIN_STROKE}),
+        avatar: (x, y, r) => circle(x, y, r, 'accent'),
+        dotsRow: (x, y, count, step) => Array.from({length: count}, (_, index) => circle(x + index * step, y, 0.02, 'soft')),
+        dotsCol: (x, y, count, step, tone = 'soft') => Array.from({length: count}, (_, index) => circle(x, y + index * step, 0.02, tone)),
+        hline: (x, x2, y) => line(x, y, x2, y, 'faint'),
+        vline: (x, y, y2) => line(x, y, x, y2, 'faint'),
+        panel: (x, y, w, h) => rect(x, y, w, h, 'faint', 0.08),
+        // Pestana o boton de barra inferior: icono con su nombre debajo.
+        tab: (cx, y, accent) => [
+            square(cx - sx(0.05) / 2, y, 0.05, accent ? 'accent' : 'soft'),
+            textBar(cx - sx(0.08) / 2, y + sy(0.07), sx(0.08)),
+        ],
+        // Barra de usuario: avatar, nombre y botones a la derecha.
+        userBar: (y, buttons) => [
+            line(0.04, y - sy(0.05), 0.96, y - sy(0.05), 'faint'),
+            circle(0.04 + sx(0.035), y, 0.03, 'accent'),
+            textBar(0.04 + sx(0.09), y - sy(MENU_TEXT) / 2, sx(0.16), 'fg'),
+            ...Array.from({length: buttons}, (_, index) => circle(0.96 - sx(0.03) - index * sx(0.075), y, 0.02, 'soft')),
+        ],
+    };
 }
 
-/** Lista de aplicaciones: icono redondeado y nombre. */
-function appList(x, y, w, count, gap) {
-    return Array.from({length: count}, (_, index) => [
-        rect(x, y + index * gap, 0.035, 0.045, index === 0 ? 'accent' : 'faint', 0.3),
-        bar(x + 0.05, y + index * gap + 0.01, w * [0.55, 0.4, 0.5, 0.35][index % 4], 'soft', 0.025),
-    ]).flat();
-}
-
+/**
+ * Boceto de cada diseno: proporcion y dibujo. Cada uno coloca las mismas
+ * partes en el mismo sitio que el menu real (core/appMenuModel.js) y sigue
+ * la forma del boceto del diseno de ArcMenu equivalente.
+ */
 const MENU_SKETCHES = Object.freeze({
-    classic: () => [
-        ...menuSearch(),
-        rect(0.05, 0.19, 0.3, 0.06, 'soft', 0.3),
-        ...[0.2, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76].map((y, index) =>
-            bar(0.08, y + 0.01, [0.18, 0.14, 0.2, 0.12][index % 4], index === 0 ? 'fg' : 'soft', 0.03)),
-        line(0.38, 0.19, 0.38, 0.82, 'faint'),
-        ...appList(0.42, 0.2, 0.5, 7, 0.085),
-        ...menuFooter(),
-    ],
-    grid: () => [
-        ...menuSearch(),
-        bar(0.05, 0.2, 0.18, 'fg', 0.03),
-        bar(0.78, 0.2, 0.17, 'accent', 0.03),
-        ...cells({x: 0.07, y: 0.27, cols: 6, rows: 2, cellW: 0.15, cellH: 0.15, size: 0.55,
-            toneOf: (col, row) => (col === 0 && row === 0 ? 'accent' : 'faint')}),
-        ...[0, 1].flatMap(row => [0, 1, 2, 3, 4, 5].map(col => bar(0.07 + col * 0.15, 0.36 + row * 0.15, 0.08, 'soft', 0.02))),
-        bar(0.05, 0.6, 0.18, 'fg', 0.03),
-        ...appList(0.07, 0.66, 0.6, 2, 0.085),
-        ...menuFooter(),
-    ],
-    compact: () => [
-        ...menuSearch(),
-        bar(0.05, 0.19, 0.16, 'fg', 0.03),
-        ...appList(0.07, 0.25, 0.7, 2, 0.08),
-        bar(0.05, 0.43, 0.16, 'fg', 0.03),
-        ...appList(0.07, 0.49, 0.7, 4, 0.08),
-        ...menuFooter(),
-    ],
-});
-
-/** Separacion vertical entre filas de aplicaciones en los bocetos compuestos. */
-const SKETCH_ROW_GAP = 0.085;
-
-/**
- * Iconos de partes (favoritos, lugares, accesos, sesion) en fila o columna.
- *
- * @param {Array<string>} parts
- * @param {(index: number) => {x: number, y: number}} placeAt
- * @returns {Array<SketchShape>}
- */
-function partDots(parts, placeAt) {
-    const counts = {favorites: 3, places: 2, quicklinks: 2, session: 2};
-    const tones = parts.filter(part => part !== 'user')
-        .flatMap(part => Array(counts[part] ?? 0).fill(part === 'favorites' ? 'accent' : 'soft'));
-    return tones.map((tone, index) => {
-        const {x, y} = placeAt(index);
-        return circle(x, y, 0.018, tone);
-    });
-}
-
-/**
- * Barra horizontal de partes (cabecera o pie) entre `left` y `right`.
- *
- * @param {Array<string>} parts
- * @param {number} left
- * @param {number} right
- * @param {number} y - Centro vertical.
- * @returns {Array<SketchShape>}
- */
-function partsStrip(parts, left, right, y) {
-    const shapes = [];
-    if (parts.includes('user'))
-        shapes.push(circle(left + 0.03, y, 0.025, 'accent'), bar(left + 0.07, y - 0.015, 0.15, 'fg', 0.03));
-    const dots = partDots(parts, index => ({x: right - 0.03 - index * 0.055, y}));
-    return shapes.concat(dots);
-}
-
-/**
- * Zona principal de un boceto compuesto segun `spec.main`.
- *
- * @param {import('./appMenuModel.js').MenuLayoutSpec} spec
- * @param {{left: number, right: number, top: number, bottom: number}} box
- * @param {boolean} byCategory - Muestra una categoria (lista o rejilla).
- * @returns {Array<SketchShape>}
- */
-function sketchMain(spec, {left, right, top, bottom}, byCategory) {
-    const width = right - left;
-    const height = bottom - top;
-    const rowsFit = count => Math.max(1, Math.min(count, Math.floor(height / SKETCH_ROW_GAP)));
-    const cellSize = spec.largeIcons ? 0.2 : 0.14;
-    const grid = (x, y, w, h, toneOf) => cells({
-        x, y, cols: Math.max(1, Math.floor(w / cellSize)), rows: Math.max(1, Math.floor(h / (cellSize * 1.2))),
-        cellW: cellSize, cellH: cellSize * 1.2, size: 0.6, toneOf,
-    });
-    const firstAccent = (col, row) => (col === 0 && row === 0 ? 'accent' : 'faint');
-    const header = (y, withLink) => [bar(left, y, 0.15, 'fg', 0.03), ...(withLink ? [bar(right - 0.15, y, 0.15, 'accent', 0.03)] : [])];
-
-    switch (byCategory ? spec.main === 'grid' ? 'grid' : 'list' : spec.main) {
-    case 'grid':
-        return grid(left + 0.01, top + 0.01, width, height, firstAccent);
-    case 'home':
-        return [
-            ...header(top, true),
-            ...grid(left + 0.01, top + 0.06, width, Math.min(0.34, height * 0.5), firstAccent),
-            bar(left, top + 0.06 + Math.min(0.34, height * 0.5) + 0.02, 0.15, 'fg', 0.03),
-        ];
-    case 'pinned-list':
-        return [...header(top, true), ...appList(left + 0.01, top + 0.07, width, rowsFit(8) - 1, SKETCH_ROW_GAP)];
-    case 'tiles': {
-        const middle = left + width / 2;
-        return [
-            ...appList(left + 0.01, top + 0.01, width / 2 - 0.04, rowsFit(8), SKETCH_ROW_GAP),
-            line(middle, top, middle, bottom, 'faint'),
-            ...grid(middle + 0.03, top + 0.01, width / 2 - 0.03, height, firstAccent),
-        ];
-    }
-    case 'folders':
-        return grid(left + 0.01, top + 0.01, width, height, (col, row) => (row === 0 && col < 2 ? 'soft' : 'faint'));
-    case 'tabs':
-        return grid(left + 0.01, top + 0.01, width, height, firstAccent);
-    case 'sections':
-        return [bar(left, top, 0.15, 'fg', 0.03), ...appList(left + 0.01, top + 0.06, width, rowsFit(8) - 1, SKETCH_ROW_GAP)];
-    default:
-        return appList(left + 0.01, top + 0.01, width, rowsFit(8), SKETCH_ROW_GAP);
-    }
-}
-
-/**
- * Boceto montado a partir de la especificacion del diseno, con las mismas
- * partes y en el mismo sitio que el menu real.
- *
- * @param {import('./appMenuModel.js').MenuLayoutSpec} spec
- * @returns {Array<SketchShape>}
- */
-function specSketch(spec) {
-    const shapes = [];
-    let left = 0.05;
-    let right = 0.95;
-    let top = 0.05;
-    let bottom = 0.95;
-
-    if (spec.geometry === 'side')
-        shapes.push(rect(0.97, 0.05, 0.02, 0.9, 'accent', 0.5));
-    if (spec.rail) {
-        shapes.push(rect(0.02, 0.05, 0.07, 0.9, 'faint', 0.1));
-        if (spec.rail.includes('user'))
-            shapes.push(circle(0.055, 0.1, 0.022, 'accent'));
-        const icons = spec.rail.filter(part => part !== 'session');
-        shapes.push(...partDots(icons, index => ({x: 0.055, y: 0.18 + index * 0.075})));
-        if (spec.rail.includes('session'))
-            shapes.push(...partDots(['session'], index => ({x: 0.055, y: 0.89 - index * 0.075})));
-        left = 0.12;
-    }
-    if (spec.header) {
-        shapes.push(...partsStrip(spec.header, left, right, 0.09), line(left, 0.15, right, 0.15, 'faint'));
-        top = 0.18;
-    }
-    if (spec.footer) {
-        shapes.push(line(left, 0.86, right, 0.86, 'faint'), ...partsStrip(spec.footer, left, right, 0.92));
-        bottom = 0.83;
-    }
-    if (spec.search === 'top') {
-        shapes.push(rect(left, top, right - left, 0.08, 'faint', 0.5), circle(left + 0.04, top + 0.04, 0.018, 'soft', false));
-        top += 0.11;
-    } else if (spec.search === 'bottom') {
-        shapes.push(rect(left, bottom - 0.08, right - left, 0.08, 'faint', 0.5),
-            circle(left + 0.04, bottom - 0.04, 0.018, 'soft', false));
-        bottom -= 0.11;
-    }
-    if (spec.main === 'tabs') {
-        shapes.push(...[0, 1, 2].map(index => rect(left + index * ((right - left) / 3) + 0.02, bottom - 0.06,
-            (right - left) / 3 - 0.04, 0.06, index === 0 ? 'accent' : 'faint', 0.3)));
-        bottom -= 0.09;
-    }
-    if (spec.column) {
-        const x = right - 0.24;
-        shapes.push(line(x, top, x, bottom, 'faint'));
-        let y = top + 0.03;
-        if (spec.column.includes('user')) {
-            shapes.push(circle(x + 0.05, y + 0.02, 0.025, 'accent'), bar(x + 0.09, y + 0.005, 0.12, 'fg', 0.03));
-            y += 0.09;
-        }
-        const rows = spec.column.filter(part => part === 'places' || part === 'quicklinks').length * 2;
-        for (let index = 0; index < rows && y < bottom - 0.12; index++, y += 0.07)
-            shapes.push(rect(x + 0.03, y, 0.03, 0.04, 'faint', 0.3), bar(x + 0.08, y + 0.01, 0.12, 'soft', 0.025));
-        if (spec.column.includes('session'))
-            shapes.push(...partDots(['session'], index => ({x: x + 0.05 + index * 0.06, y: bottom - 0.04})));
-        right = x - 0.03;
-    }
-    if (spec.viewToggle) {
-        shapes.push(circle(right - 0.03, top + 0.02, 0.018, 'accent'), circle(right - 0.09, top + 0.02, 0.018, 'soft'));
-        top += 0.06;
-    }
-
-    const categories = spec.categories;
-    if (categories?.side === 'top') {
-        shapes.push(...[0, 1, 2, 3].map(index => rect(left + index * 0.14, top, 0.12, 0.05, index === 0 ? 'accent' : 'faint', 0.5)));
-        top += 0.08;
-    } else if (categories) {
-        const iconsOnly = categories.style === 'icon';
-        const width = iconsOnly ? 0.07 : 0.22;
-        const x = categories.side === 'left' ? left : right - width;
-        const count = Math.floor((bottom - top) / 0.08);
-        for (let index = 0; index < count; index++) {
-            const y = top + 0.01 + index * 0.08;
-            const tone = index === 0 ? 'fg' : 'soft';
-            shapes.push(iconsOnly
-                ? circle(x + 0.035, y + 0.02, 0.02, index === 0 ? 'accent' : 'soft')
-                : bar(x + 0.02, y, [0.16, 0.12, 0.18, 0.1][index % 4], tone, 0.03));
-        }
-        if (categories.hover)
-            shapes.push(rect(x, top, width, 0.06, 'faint', 0.3));
-        const edge = categories.side === 'left' ? x + width + 0.015 : x - 0.015;
-        shapes.push(line(edge, top, edge, bottom, 'faint'));
-        if (categories.side === 'left')
-            left = x + width + 0.04;
-        else
-            right = x - 0.04;
-    }
-
-    const byCategory = Boolean(categories) && !spec.viewToggle;
-    return shapes.concat(sketchMain(spec, {left, right, top, bottom}, byCategory));
-}
-
-/** Bocetos de los disenos que no son un menu compuesto. */
-const SPECIAL_MENU_SKETCHES = Object.freeze({
-    overview: () => [
-        ...cells({x: 0.1, y: 0.08, cols: 6, rows: 4, cellW: 0.14, cellH: 0.2, size: 0.55,
-            toneOf: (col, row) => (col === 0 && row === 0 ? 'accent' : 'faint')}),
-        ...[0.46, 0.5, 0.54].map((x, index) => circle(x, 0.92, 0.015, index === 0 ? 'accent' : 'soft')),
-    ],
-    runner: () => [
-        rect(0.15, 0.12, 0.7, 0.1, 'faint', 0.5),
-        circle(0.2, 0.17, 0.02, 'soft', false),
-        bar(0.24, 0.155, 0.2, 'fg', 0.03),
-        ...appList(0.18, 0.3, 0.6, 4, SKETCH_ROW_GAP),
-    ],
+    'classic': {aspect: 0.75, draw: k => [
+        ...k.search(0.05, 0.04, 0.76), k.power(0.9, 0.04 + k.searchH / 2),
+        k.vline(0.5, 0.16, 0.96),
+        ...k.rows(0.05, 0.17, 0.42, 7, 0.075, {accentFirst: true}),
+        k.hline(0.05, 0.46, 0.7),
+        ...k.rows(0.05, 0.73, 0.42, 2, 0.075),
+        ...k.dotsRow(0.09, 0.93, 3, 0.1),
+        ...k.rows(0.54, 0.17, 0.42, 10, 0.075),
+    ]},
+    'sidebar-places': {aspect: 0.78, draw: k => [
+        ...k.rows(0.05, 0.05, 0.53, 9, 0.085, {arrow: true, accentFirst: true}),
+        ...k.search(0.05, 0.87, 0.53),
+        k.vline(0.62, 0.03, 0.97),
+        k.avatar(0.7, 0.08, 0.035), k.heading(0.76, 0.07, 0.17),
+        ...k.rows(0.67, 0.17, 0.29, 5, 0.07),
+        k.hline(0.67, 0.95, 0.53),
+        ...k.rows(0.67, 0.57, 0.29, 3, 0.07),
+        ...k.dotsRow(0.71, 0.93, 3, 0.1),
+    ]},
+    'categories-right': {aspect: 0.73, draw: k => [
+        ...k.search(0.05, 0.04, 0.76), k.power(0.9, 0.04 + k.searchH / 2),
+        ...k.labels(0.06, 0.18, 0.34, 8, 0.075),
+        k.vline(0.44, 0.16, 0.96),
+        ...k.rows(0.49, 0.17, 0.47, 10, 0.075),
+    ]},
+    'categories-hover': {aspect: 0.82, draw: k => [
+        k.panel(0.04, 0.045, 0.36, 0.05),
+        ...k.labels(0.06, 0.06, 0.32, 9, 0.08),
+        k.vline(0.44, 0.04, 0.84),
+        ...k.rows(0.49, 0.05, 0.47, 10, 0.075),
+        k.hline(0.04, 0.96, 0.88),
+        k.heading(0.06, 0.92, 0.22),
+    ]},
+    'rail-categories': {aspect: 0.9, draw: k => [
+        k.panel(0.02, 0.03, 0.12, 0.94),
+        ...[0, 1, 2, 3, 4, 5].map(index => k.square(0.05, 0.06 + index * 0.08, 0.06, index === 0 ? 'accent' : 'soft')),
+        ...[0, 1, 2].map(index => k.square(0.05, 0.75 + index * 0.075, 0.05)),
+        ...k.search(0.18, 0.04, 0.78),
+        ...k.rows(0.18, 0.16, 0.34, 9, 0.08, {accentFirst: true}),
+        k.vline(0.55, 0.15, 0.96),
+        ...k.rows(0.59, 0.16, 0.37, 10, 0.08),
+    ]},
+    'header-categories': {aspect: 0.73, draw: k => [
+        k.avatar(0.1, 0.07, 0.035), k.heading(0.16, 0.06, 0.2),
+        ...k.dotsRow(0.66, 0.07, 4, 0.09),
+        ...k.search(0.05, 0.13, 0.9),
+        ...k.rows(0.05, 0.25, 0.42, 9, 0.075, {accentFirst: true}),
+        k.vline(0.5, 0.24, 0.96),
+        ...k.rows(0.54, 0.25, 0.42, 9, 0.075),
+    ]},
+    'grid': {aspect: 1, draw: k => [
+        ...k.search(0.05, 0.04, 0.9),
+        k.heading(0.07, 0.15, 0.13), k.textBar(0.79, 0.15, 0.14),
+        ...k.grid(0.06, 0.2, 0.88, 0.33, 6, 3),
+        k.heading(0.07, 0.57, 0.16),
+        ...k.rows(0.07, 0.63, 0.4, 2, 0.08),
+        ...k.rows(0.52, 0.63, 0.4, 2, 0.08),
+        ...k.userBar(0.91, 4),
+    ]},
+    'pinned-list': {aspect: 0.83, draw: k => [
+        ...k.search(0.05, 0.04, 0.9),
+        k.heading(0.07, 0.15, 0.15), k.textBar(0.76, 0.15, 0.17),
+        ...k.grid(0.06, 0.2, 0.88, 0.6, 4, 5),
+        ...k.userBar(0.91, 4),
+    ]},
+    'header-grid': {aspect: 1.1, draw: k => [
+        k.avatar(0.07, 0.075, 0.035), k.heading(0.12, 0.065, 0.15),
+        ...k.search(0.45, 0.04, 0.5),
+        k.hline(0.03, 0.97, 0.15),
+        ...k.rows(0.04, 0.19, 0.36, 8, 0.075, {accentFirst: true}),
+        k.hline(0.04, 0.4, 0.86),
+        ...k.dotsRow(0.08, 0.92, 3, 0.07),
+        k.vline(0.43, 0.15, 0.97),
+        ...k.grid(0.47, 0.19, 0.49, 0.62, 4, 4),
+    ]},
+    'rail-grid': {aspect: 0.93, draw: k => [
+        k.panel(0.02, 0.03, 0.12, 0.94),
+        k.avatar(0.08, 0.6, 0.025),
+        ...k.dotsCol(0.08, 0.68, 4, 0.075),
+        k.avatar(0.57, 0.12, 0.075), k.heading(0.5, 0.22, 0.14),
+        ...k.search(0.2, 0.28, 0.74),
+        ...k.grid(0.2, 0.39, 0.74, 0.57, 5, 5),
+    ]},
+    'tabs': {aspect: 0.7, draw: k => [
+        k.avatar(0.11, 0.07, 0.04), k.heading(0.2, 0.06, 0.24),
+        k.hline(0.04, 0.96, 0.13),
+        ...k.search(0.05, 0.16, 0.9),
+        ...k.rows(0.05, 0.27, 0.9, 7, 0.075, {arrow: true, accentFirst: true}),
+        k.hline(0.04, 0.96, 0.82),
+        ...[0.14, 0.32, 0.5, 0.68, 0.86].flatMap((cx, index) => k.tab(cx, 0.85, index === 1)),
+    ]},
+    'folders': {aspect: 1.33, draw: k => [
+        ...k.search(0.3, 0.05, 0.4),
+        ...k.grid(0.08, 0.17, 0.84, 0.58, 5, 3),
+        k.hline(0.04, 0.96, 0.79),
+        ...[0.18, 0.34, 0.5, 0.66, 0.82].flatMap((cx, index) => k.tab(cx, 0.83, index === 0)),
+    ]},
+    'two-column': {aspect: 1.05, draw: k => [
+        ...k.search(0.04, 0.04, 0.56),
+        ...k.grid(0.04, 0.15, 0.56, 0.8, 5, 5),
+        k.vline(0.64, 0.03, 0.97),
+        k.avatar(0.71, 0.08, 0.035), k.heading(0.76, 0.07, 0.16),
+        ...k.rows(0.68, 0.17, 0.28, 5, 0.07),
+        k.hline(0.68, 0.95, 0.53),
+        ...k.rows(0.68, 0.57, 0.28, 3, 0.07),
+        ...k.dotsRow(0.72, 0.93, 3, 0.09),
+    ]},
+    'sleek': {aspect: 1.05, draw: k => [
+        ...k.search(0.04, 0.04, 0.56),
+        k.heading(0.05, 0.15, 0.12), k.textBar(0.46, 0.15, 0.14),
+        ...k.grid(0.04, 0.2, 0.56, 0.76, 3, 4),
+        k.vline(0.64, 0.03, 0.97),
+        k.avatar(0.8, 0.11, 0.065), k.heading(0.73, 0.21, 0.14),
+        ...k.rows(0.68, 0.29, 0.28, 6, 0.075),
+        k.power(0.8, 0.92),
+    ]},
+    'icon-categories': {aspect: 0.56, draw: k => [
+        k.panel(0.02, 0.02, 0.17, 0.96),
+        k.avatar(0.105, 0.06, 0.04),
+        ...k.dotsCol(0.105, 0.15, 6, 0.065),
+        ...k.dotsCol(0.105, 0.81, 3, 0.065),
+        ...k.rows(0.26, 0.04, 0.7, 10, 0.075, {arrow: true, accentFirst: true}),
+        ...k.search(0.26, 0.89, 0.7),
+    ]},
+    'dash': {aspect: 1.3, draw: k => [
+        ...k.search(0.05, 0.05, 0.9),
+        ...k.grid(0.1, 0.18, 0.8, 0.58, 5, 3),
+        k.hline(0.04, 0.96, 0.8),
+        ...[0.26, 0.38, 0.5, 0.62, 0.74].map((cx, index) => k.square(cx - 0.03, 0.85, 0.08, index === 0 ? 'accent' : 'soft')),
+    ]},
+    'rail-list-tiles': {aspect: 1.07, draw: k => [
+        k.panel(0.02, 0.03, 0.08, 0.94),
+        k.avatar(0.06, 0.62, 0.025),
+        ...k.dotsCol(0.06, 0.7, 3, 0.08),
+        ...k.rows(0.14, 0.04, 0.38, 9, 0.075),
+        ...k.search(0.14, 0.87, 0.38),
+        k.vline(0.55, 0.03, 0.97),
+        k.heading(0.59, 0.05, 0.12),
+        ...k.grid(0.58, 0.11, 0.38, 0.84, 3, 5),
+    ]},
+    'zest': {aspect: 0.9, draw: k => [
+        k.avatar(0.09, 0.07, 0.04),
+        ...k.rows(0.04, 0.16, 0.24, 6, 0.07),
+        ...k.dotsRow(0.07, 0.92, 3, 0.08),
+        k.vline(0.3, 0.03, 0.97),
+        ...k.rows(0.34, 0.05, 0.3, 9, 0.08, {accentFirst: true}),
+        k.vline(0.65, 0.04, 0.8),
+        ...k.rows(0.68, 0.05, 0.28, 9, 0.08),
+        ...k.search(0.34, 0.87, 0.53), k.power(0.93, 0.87 + k.searchH / 2),
+    ]},
+    'centered-grid': {aspect: 1.2, draw: k => [
+        ...k.search(0.25, 0.05, 0.5),
+        ...k.grid(0.06, 0.18, 0.88, 0.78, 5, 3),
+    ]},
+    'paged-grid': {aspect: 1.25, draw: k => [
+        ...k.search(0.05, 0.04, 0.74),
+        k.square(0.84, 0.045, 0.06, 'accent'), k.square(0.91, 0.045, 0.06),
+        ...k.grid(0.06, 0.17, 0.88, 0.66, 5, 3),
+        ...[0.45, 0.5, 0.55].map((x, index) => circle(x, 0.91, 0.015, index === 0 ? 'accent' : 'soft')),
+    ]},
+    'overview': {aspect: 1.33, draw: k => [
+        ...k.grid(0.06, 0.06, 0.88, 0.78, 6, 4),
+        ...[0.46, 0.5, 0.54].map((x, index) => circle(x, 0.91, 0.015, index === 0 ? 'accent' : 'soft')),
+    ]},
+    'runner': {aspect: 2, draw: k => [
+        ...k.search(0.08, 0.1, 0.84),
+        ...k.rows(0.1, 0.34, 0.8, 4, 0.15, {accentFirst: true}),
+    ]},
+    'raven': {aspect: 0.6, draw: k => [
+        k.panel(0.02, 0.02, 0.15, 0.96),
+        k.avatar(0.095, 0.06, 0.04),
+        ...k.dotsCol(0.095, 0.14, 3, 0.065),
+        ...k.dotsCol(0.095, 0.81, 3, 0.065),
+        ...k.search(0.22, 0.04, 0.74),
+        ...k.dotsCol(0.27, 0.17, 8, 0.08, 'soft'),
+        k.vline(0.34, 0.15, 0.97),
+        ...k.grid(0.37, 0.15, 0.59, 0.82, 3, 6),
+    ]},
+    'compact': {aspect: 0.75, draw: k => [
+        ...k.search(0.05, 0.04, 0.9),
+        k.heading(0.06, 0.16, 0.2),
+        ...k.rows(0.06, 0.21, 0.88, 2, 0.075, {accentFirst: true}),
+        k.heading(0.06, 0.39, 0.16),
+        ...k.rows(0.06, 0.44, 0.88, 5, 0.075),
+        ...k.userBar(0.92, 3),
+    ]},
 });
 
 /**
  * @param {string} layoutId - Uno de MENU_LAYOUTS.
- * @returns {Sketch}
+ * @returns {Sketch} Con la proporcion propia del diseno.
  * @throws {RangeError} Si el diseno no existe.
  */
 export function menuLayoutSketch(layoutId) {
-    if (!MENU_LAYOUTS.includes(layoutId))
+    const entry = MENU_LAYOUTS.includes(layoutId) ? MENU_SKETCHES[layoutId] : undefined;
+    if (!entry)
         throw new RangeError(`Diseno de menu sin boceto: ${layoutId}`);
-    const build = MENU_SKETCHES[layoutId] ?? SPECIAL_MENU_SKETCHES[layoutId] ?? (() => specSketch(layoutSpec(layoutId)));
-    return {aspect: MENU_SKETCH_ASPECT, shapes: build()};
+    return {aspect: entry.aspect, shapes: entry.draw(menuKit(entry.aspect))};
 }
 
 /**

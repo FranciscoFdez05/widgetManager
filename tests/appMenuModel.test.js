@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 
 import {
     categoryOf, chunk, fitGridColumns, groupByCategory, groupByFolders, layoutSpec, MENU_LAYOUT_GROUPS,
-    MENU_LAYOUTS, MENU_REGION_WIDTHS, normalizeText, parseCategories, readMenuOptions, searchApps, sortApps,
+    MENU_LAYOUTS, MENU_REGION_WIDTHS, menuWidthFor, MIN_MENU_WIDTH, normalizeText, parseCategories, readMenuOptions, searchApps, sortApps,
 } from '../core/appMenuModel.js';
 
 /**
@@ -144,8 +144,8 @@ describe('opciones del menu', () => {
 });
 
 describe('disenos del menu', () => {
-    const PARTS = new Set(['user', 'favorites', 'places', 'quicklinks', 'session']);
-    const MAINS = new Set(['list', 'grid', 'home', 'sections', 'pinned-list', 'tiles', 'folders', 'tabs']);
+    const PARTS = new Set(['user', 'avatar', 'favorites', 'places', 'quicklinks', 'session', 'power', 'activities', 'spacer']);
+    const MAINS = new Set(['list', 'grid', 'home', 'pinned', 'sections', 'tiles', 'tabs']);
 
     it('tiene los 24 disenos sin repetir, repartidos en grupos', () => {
         assert.equal(MENU_LAYOUTS.length, 24);
@@ -164,12 +164,27 @@ describe('disenos del menu', () => {
         for (const id of MENU_LAYOUTS) {
             const spec = layoutSpec(id);
             assert.ok(['composed', 'overview', 'runner'].includes(spec.kind), id);
-            assert.ok(['top', 'bottom', 'none'].includes(spec.search), id);
+            assert.ok(['top', 'bottom', 'header', 'none'].includes(spec.search), id);
             assert.ok(MAINS.has(spec.main), id);
-            for (const parts of [spec.header, spec.rail, spec.column, spec.footer].filter(Boolean))
+            assert.ok(['left', 'right'].includes(spec.columnSide), id);
+            assert.ok(spec.widthScale > 0 && spec.widthScale <= 1.5, id);
+            const partLists = [spec.header, spec.searchParts, spec.rail, spec.sidebarParts, spec.column, spec.footer];
+            for (const parts of partLists.filter(Boolean))
                 assert.ok(parts.every(part => PARTS.has(part)), `${id}: parte desconocida`);
             if (spec.viewToggle)
                 assert.ok(spec.categories, `${id}: el conmutador necesita categorias`);
+            if (spec.searchParts)
+                assert.ok(['top', 'bottom'].includes(spec.search), `${id}: botones sin buscador`);
+            if (spec.search === 'header')
+                assert.ok(spec.header, `${id}: buscador en cabecera sin cabecera`);
+            if (spec.sidebarParts)
+                assert.ok(['left', 'right'].includes(spec.categories?.side), `${id}: partes sin categorias laterales`);
+            if (spec.categories) {
+                const {side, style, source} = spec.categories;
+                assert.ok(['left', 'right', 'top', 'bottom', 'drill'].includes(side), id);
+                assert.ok(['label', 'icon', 'icon-label'].includes(style), id);
+                assert.ok(['xdg', 'folders'].includes(source), id);
+            }
         }
     });
 
@@ -177,6 +192,18 @@ describe('disenos del menu', () => {
         const composed = MENU_LAYOUTS.filter(id => layoutSpec(id).kind === 'composed');
         const serialized = composed.map(id => JSON.stringify(layoutSpec(id)));
         assert.equal(new Set(serialized).size, composed.length);
+    });
+
+    it('coloca las piezas como sus equivalentes de ArcMenu', () => {
+        assert.equal(layoutSpec('categories-right').categories.side, 'left');
+        assert.equal(layoutSpec('sidebar-places').categories.side, 'drill');
+        assert.equal(layoutSpec('sidebar-places').search, 'bottom');
+        assert.equal(layoutSpec('header-grid').search, 'header');
+        assert.deepEqual(layoutSpec('rail-grid').header, ['avatar']);
+        assert.equal(layoutSpec('folders').categories.source, 'folders');
+        assert.equal(layoutSpec('dash').categories.side, 'bottom');
+        assert.equal(layoutSpec('zest').columnSide, 'left');
+        assert.equal(layoutSpec('two-column').main, 'grid');
     });
 
     it('usa el clasico si el diseno no existe', () => {
@@ -210,13 +237,28 @@ describe('columnas de la rejilla', () => {
         assert.equal(fitGridColumns(layoutSpec('rail-list-tiles'), 1000, 10), Math.floor((1000 - padding - rail) / 2 / tile));
     });
 
-    it('las categorias arriba no restan anchura', () => {
+    it('las categorias arriba, abajo o navegables no restan anchura', () => {
         assert.equal(fitGridColumns(layoutSpec('dash'), padding + tile * 4, 10), 4);
+        assert.equal(fitGridColumns({...layoutSpec('dash'), categories: {...layoutSpec('dash').categories, side: 'top'}},
+            padding + tile * 4, 10), 4);
+        assert.equal(fitGridColumns({...layoutSpec('sidebar-places'), column: null}, padding + tile * 4, 10), 4);
     });
 
     it('nunca baja de una columna', () => {
         assert.equal(fitGridColumns(layoutSpec('rail-list-tiles'), 100, 6), 1);
         assert.equal(fitGridColumns(layoutSpec('grid'), 600, 6, 2000), 1);
+    });
+});
+
+describe('anchura del menu por diseno', () => {
+    it('aplica el factor del diseno', () => {
+        assert.equal(menuWidthFor(layoutSpec('grid'), 640), 640);
+        assert.equal(menuWidthFor(layoutSpec('icon-categories'), 640), 384);
+        assert.equal(menuWidthFor(layoutSpec('folders'), 640), 768);
+    });
+
+    it('no baja del minimo', () => {
+        assert.equal(menuWidthFor(layoutSpec('icon-categories'), MIN_MENU_WIDTH), MIN_MENU_WIDTH);
     });
 });
 

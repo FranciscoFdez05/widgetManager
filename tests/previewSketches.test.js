@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import {MENU_LAYOUTS} from '../core/appMenuModel.js';
 import {
-    MENU_SKETCH_ASPECT,
     menuLayoutSketch,
     SKETCH_TONES,
     widgetVariantSketch,
@@ -45,7 +44,8 @@ describe('bocetos de menu', () => {
     it('cada diseno tiene un boceto valido', () => {
         for (const layout of MENU_LAYOUTS) {
             const sketch = menuLayoutSketch(layout);
-            assert.equal(sketch.aspect, MENU_SKETCH_ASPECT);
+            // Proporciones entre la del diseno mas estrecho y la del buscador centrado.
+            assert.ok(sketch.aspect >= 0.5 && sketch.aspect <= 2, `${layout}: aspecto ${sketch.aspect}`);
             assertValidSketch(sketch, layout);
         }
     });
@@ -53,6 +53,20 @@ describe('bocetos de menu', () => {
     it('los disenos se distinguen entre si', () => {
         const serialized = MENU_LAYOUTS.map(layout => JSON.stringify(menuLayoutSketch(layout)));
         assert.equal(new Set(serialized).size, MENU_LAYOUTS.length);
+    });
+
+    it('los disenos de una sola lista son verticales y los de rejilla ancha, apaisados', () => {
+        assert.ok(menuLayoutSketch('icon-categories').aspect < 1);
+        assert.ok(menuLayoutSketch('tabs').aspect < 1);
+        assert.ok(menuLayoutSketch('folders').aspect > 1);
+        assert.ok(menuLayoutSketch('dash').aspect > 1);
+    });
+
+    it('los contornos finos tienen un grosor valido', () => {
+        for (const layout of MENU_LAYOUTS) {
+            for (const shape of menuLayoutSketch(layout).shapes.filter(item => item.stroke !== undefined))
+                assert.ok(shape.stroke > 0 && shape.stroke < 0.05, layout);
+        }
     });
 
     it('rechaza un diseno desconocido', () => {

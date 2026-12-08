@@ -24,74 +24,118 @@ export const MENU_LAYOUT_GROUPS = Object.freeze([
 export const MENU_LAYOUTS = Object.freeze(MENU_LAYOUT_GROUPS.flatMap(group => group.layouts));
 
 /**
- * @typedef {'user' | 'favorites' | 'places' | 'quicklinks' | 'session'} MenuPart
+ * @typedef {'user' | 'avatar' | 'favorites' | 'places' | 'quicklinks' | 'session' | 'power' | 'activities' | 'spacer'} MenuPart
+ *     `avatar` es el usuario en grande y centrado; `power` un solo boton
+ *     de apagar (abre el dialogo de GNOME con todas las opciones);
+ *     `activities` un enlace a la vista de actividades; `spacer` empuja
+ *     lo que sigue al otro extremo de la barra o columna.
+ *
+ * @typedef {object} MenuCategoriesSpec
+ * @property {'left' | 'right' | 'top' | 'bottom' | 'drill'} side - `drill`
+ *     muestra las categorias en la zona principal y, al pulsar una, sus
+ *     aplicaciones con un boton para volver.
+ * @property {'label' | 'icon' | 'icon-label'} style
+ * @property {boolean} hover - Se eligen al pasar el raton.
+ * @property {'xdg' | 'folders'} source - Categorias freedesktop o carpetas
+ *     de la cuadricula de aplicaciones de GNOME.
  *
  * @typedef {object} MenuLayoutSpec
  * @property {'composed' | 'overview' | 'runner'} kind - `overview` no abre menu
  *     propio; `runner` es solo un buscador.
- * @property {'top' | 'bottom' | 'none'} search - Sitio del buscador.
- * @property {Array<MenuPart> | null} header - Cabecera sobre el buscador.
+ * @property {'top' | 'bottom' | 'header' | 'none'} search - Sitio del
+ *     buscador; `header` lo pone a la derecha de la cabecera.
+ * @property {Array<MenuPart> | null} searchParts - Botones junto al buscador.
+ * @property {Array<MenuPart> | null} header - Cabecera de la zona central.
  * @property {Array<MenuPart> | null} rail - Barra de iconos a la izquierda.
- * @property {{side: 'left' | 'right' | 'top', style: 'label' | 'icon', hover: boolean} | null} categories
- * @property {'list' | 'grid' | 'home' | 'sections' | 'pinned-list' | 'tiles' | 'folders' | 'tabs'} main -
+ * @property {MenuCategoriesSpec | null} categories
+ * @property {Array<MenuPart> | null} sidebarParts - Bajo las categorias laterales.
+ * @property {'list' | 'grid' | 'home' | 'pinned' | 'sections' | 'tiles' | 'tabs'} main -
  *     Con categorias, `list` y `grid` muestran la categoria elegida; sin
- *     ellas, todas las aplicaciones.
- * @property {Array<MenuPart> | null} column - Columna a la derecha.
- * @property {Array<MenuPart> | null} footer - Barra inferior.
+ *     ellas, todas las aplicaciones. `home` son las ancladas y las mas
+ *     usadas; `pinned`, solo las ancladas.
+ * @property {Array<MenuPart> | null} column - Columna lateral con texto.
+ * @property {'left' | 'right'} columnSide
+ * @property {Array<MenuPart> | null} footer - Barra inferior de la zona central.
  * @property {boolean} viewToggle - Botones para alternar rejilla y categorias.
  * @property {boolean} largeIcons - Iconos de rejilla un 50 % mayores.
  * @property {'menu' | 'side' | 'centered'} geometry - `side` ocupa toda la
  *     altura; `centered` se abre en el centro de la barra.
+ * @property {number} widthScale - Factor sobre la anchura configurada, para
+ *     que los disenos estrechos (una sola lista) no queden vacios.
  */
 
 /** @type {MenuLayoutSpec} */
 const BASE_SPEC = Object.freeze({
     kind: 'composed',
     search: 'top',
+    searchParts: null,
     header: null,
     rail: null,
     categories: null,
+    sidebarParts: null,
     main: 'list',
     column: null,
-    footer: ['user', 'quicklinks', 'session'],
+    columnSide: 'right',
+    footer: null,
     viewToggle: false,
     largeIcons: false,
     geometry: 'menu',
+    widthScale: 1,
 });
 
-const LEFT_LABELS = Object.freeze({side: 'left', style: 'label', hover: false});
-const LEFT_ICONS = Object.freeze({side: 'left', style: 'icon', hover: false});
-const RIGHT_LABELS = Object.freeze({side: 'right', style: 'label', hover: false});
+/**
+ * @param {MenuCategoriesSpec['side']} side
+ * @param {MenuCategoriesSpec['style']} style
+ * @param {Partial<MenuCategoriesSpec>} [extra]
+ * @returns {MenuCategoriesSpec}
+ */
+const categoriesAt = (side, style, extra = {}) => Object.freeze({side, style, hover: false, source: 'xdg', ...extra});
+
+/** Columna de ArcMenu, Redmond y similares: usuario, lugares, accesos y sesion al fondo. */
+const PLACES_COLUMN = Object.freeze(['user', 'places', 'quicklinks', 'spacer', 'session']);
+/** Pie de los disenos modernos: usuario a la izquierda y accesos y apagado a la derecha. */
+const USER_FOOTER = Object.freeze(['user', 'spacer', 'quicklinks', 'power']);
 
 /**
  * Lo que cambia cada diseno respecto a BASE_SPEC. Las equivalencias con
- * ArcMenu estan en el README.
+ * ArcMenu estan en el README; la colocacion de cada parte sigue la de su
+ * boceto en ArcMenu.
  */
 const LAYOUT_OVERRIDES = Object.freeze({
-    'classic': {categories: LEFT_LABELS},
-    'sidebar-places': {categories: LEFT_LABELS, column: ['user', 'places', 'quicklinks'], footer: ['session']},
-    'categories-right': {categories: RIGHT_LABELS, footer: ['user', 'session']},
-    'categories-hover': {search: 'none', categories: {...LEFT_LABELS, hover: true}, footer: null},
-    'rail-categories': {rail: ['favorites', 'session'], categories: LEFT_LABELS, footer: null},
-    'header-categories': {header: ['user', 'quicklinks', 'session'], categories: RIGHT_LABELS, footer: null},
-    'grid': {main: 'home'},
-    'pinned-list': {header: ['user'], main: 'home', footer: ['quicklinks', 'session']},
-    'header-grid': {header: ['user', 'session'], categories: LEFT_LABELS, main: 'grid', footer: null},
-    'rail-grid': {rail: ['user', 'places', 'quicklinks', 'session'], main: 'home', footer: null},
-    'tabs': {header: ['user'], main: 'tabs', footer: ['quicklinks', 'session']},
-    'folders': {main: 'folders', footer: ['session']},
-    'two-column': {search: 'bottom', main: 'pinned-list', column: ['user', 'places', 'quicklinks', 'session'], footer: null},
-    'sleek': {header: ['user'], column: ['places'], footer: ['quicklinks', 'session']},
-    'icon-categories': {categories: LEFT_ICONS},
-    'dash': {categories: {side: 'top', style: 'label', hover: false}, main: 'grid', footer: ['quicklinks', 'session']},
-    'rail-list-tiles': {rail: ['user', 'places', 'quicklinks', 'session'], main: 'tiles', footer: null},
-    'zest': {search: 'bottom', main: 'home', footer: ['user', 'session']},
-    'centered-grid': {main: 'grid', largeIcons: true, footer: null},
-    'paged-grid': {categories: LEFT_LABELS, main: 'grid', viewToggle: true, footer: null},
-    'overview': {kind: 'overview', footer: null},
-    'runner': {kind: 'runner', footer: null, geometry: 'centered'},
-    'raven': {rail: ['user', 'quicklinks', 'session'], categories: LEFT_ICONS, main: 'grid', footer: null, geometry: 'side'},
-    'compact': {main: 'sections'},
+    'classic': {searchParts: ['power'], categories: categoriesAt('left', 'icon-label'),
+        sidebarParts: ['quicklinks', 'spacer', 'session'], widthScale: 0.8},
+    'sidebar-places': {search: 'bottom', categories: categoriesAt('drill', 'icon-label'), column: PLACES_COLUMN,
+        widthScale: 0.8},
+    'categories-right': {searchParts: ['power'], categories: categoriesAt('left', 'label'), widthScale: 0.8},
+    'categories-hover': {search: 'none', categories: categoriesAt('left', 'label', {hover: true}), footer: ['activities'],
+        widthScale: 0.85},
+    'rail-categories': {rail: ['favorites', 'spacer', 'session'], categories: categoriesAt('left', 'icon-label'),
+        widthScale: 0.9},
+    'header-categories': {header: ['user', 'spacer', 'quicklinks', 'power'], categories: categoriesAt('left', 'icon-label'),
+        widthScale: 0.8},
+    'grid': {main: 'home', footer: USER_FOOTER},
+    'pinned-list': {main: 'pinned', footer: USER_FOOTER, widthScale: 0.85},
+    'header-grid': {search: 'header', header: ['user'], categories: categoriesAt('left', 'icon-label'),
+        sidebarParts: ['spacer', 'session'], main: 'grid', widthScale: 1.1},
+    'rail-grid': {rail: ['spacer', 'user', 'quicklinks', 'power'], header: ['avatar'], main: 'grid', widthScale: 0.9},
+    'tabs': {header: ['user'], main: 'tabs', widthScale: 0.75},
+    'folders': {categories: categoriesAt('bottom', 'icon-label', {source: 'folders'}), main: 'grid', largeIcons: true,
+        widthScale: 1.2},
+    'two-column': {main: 'grid', column: PLACES_COLUMN, widthScale: 1.05},
+    'sleek': {main: 'pinned', column: ['avatar', 'places', 'spacer', 'power'], widthScale: 1.05},
+    'icon-categories': {search: 'bottom', rail: ['user', 'places', 'spacer', 'session'],
+        categories: categoriesAt('drill', 'icon-label'), widthScale: 0.6},
+    'dash': {categories: categoriesAt('bottom', 'icon'), main: 'grid', largeIcons: true, widthScale: 1.2},
+    'rail-list-tiles': {search: 'bottom', rail: ['spacer', 'user', 'quicklinks', 'power'], main: 'tiles', widthScale: 1.05},
+    'zest': {search: 'bottom', searchParts: ['power'], categories: categoriesAt('left', 'icon-label'),
+        column: ['user', 'places', 'spacer', 'session'], columnSide: 'left', widthScale: 0.95},
+    'centered-grid': {main: 'grid', largeIcons: true},
+    'paged-grid': {categories: categoriesAt('left', 'label'), main: 'grid', viewToggle: true},
+    'overview': {kind: 'overview'},
+    'runner': {kind: 'runner', geometry: 'centered'},
+    'raven': {rail: ['user', 'quicklinks', 'spacer', 'session'], categories: categoriesAt('left', 'icon'), main: 'grid',
+        geometry: 'side', widthScale: 0.75},
+    'compact': {main: 'sections', footer: ['user', 'spacer', 'quicklinks', 'session'], widthScale: 0.75},
 });
 
 /**
@@ -102,6 +146,18 @@ const LAYOUT_OVERRIDES = Object.freeze({
 export function layoutSpec(layoutId) {
     const overrides = LAYOUT_OVERRIDES[layoutId] ?? LAYOUT_OVERRIDES.classic;
     return Object.freeze({...BASE_SPEC, ...overrides});
+}
+
+/** Anchura minima del menu (la misma que el minimo de `appmenu-width`). */
+export const MIN_MENU_WIDTH = 280;
+
+/**
+ * @param {MenuLayoutSpec} spec
+ * @param {number} width - Anchura configurada.
+ * @returns {number} Anchura real del menu para ese diseno.
+ */
+export function menuWidthFor(spec, width) {
+    return Math.max(MIN_MENU_WIDTH, Math.round(width * spec.widthScale));
 }
 
 /** Anchuras en pixeles de las columnas fijas (coinciden con stylesheet.css). */
@@ -130,7 +186,8 @@ export function fitGridColumns(spec, menuWidth, maxColumns, tileWidth = MENU_REG
         available -= MENU_REGION_WIDTHS.rail;
     if (spec.column)
         available -= MENU_REGION_WIDTHS.column;
-    if (spec.categories && spec.categories.side !== 'top')
+    const side = spec.categories?.side;
+    if (side === 'left' || side === 'right')
         available -= spec.categories.style === 'icon' ? MENU_REGION_WIDTHS.iconSidebar : MENU_REGION_WIDTHS.labelSidebar;
     // En el mosaico la rejilla comparte la zona con la lista.
     if (spec.main === 'tiles')

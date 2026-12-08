@@ -102,13 +102,13 @@ function drawShape(cr, shape, box, palette) {
         const width = shape.w * box.width;
         const height = shape.h * box.height;
         roundedRect(cr, px(shape.x), py(shape.y), width, height, Math.min(width, height) * shape.r);
-        fillOrStroke(cr, shape.fill, minSide * STROKE_RATIO);
+        fillOrStroke(cr, shape.fill, minSide * (shape.stroke ?? STROKE_RATIO));
         break;
     }
     case 'circle':
         cr.newSubPath();
         cr.arc(px(shape.x), py(shape.y), shape.r * minSide, 0, 2 * Math.PI);
-        fillOrStroke(cr, shape.fill, minSide * STROKE_RATIO);
+        fillOrStroke(cr, shape.fill, minSide * (shape.stroke ?? STROKE_RATIO));
         break;
     case 'arc':
         // Las vueltas se miden desde las 12; Cairo mide desde las 3.

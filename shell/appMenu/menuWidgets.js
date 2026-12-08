@@ -11,10 +11,14 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
 import {chunk, GENERIC_CATEGORY_ICON} from '../../core/appMenuModel.js';
 import {makeBox} from '../compat.js';
+
+/** Icono de la accion de apagar, que tambien hace de boton unico de salida. */
+const POWER_ICON = 'system-shutdown-symbolic';
 
 /**
  * Acciones de sesion. `available` lee la propiedad de SystemActions que
@@ -25,7 +29,7 @@ const SESSION_ACTIONS = Object.freeze([
     {label: 'Cerrar sesion', icon: 'system-log-out-symbolic', available: 'canLogout', run: 'activateLogout'},
     {label: 'Suspender', icon: 'weather-clear-night-symbolic', available: 'canSuspend', run: 'activateSuspend'},
     {label: 'Reiniciar', icon: 'system-reboot-symbolic', available: 'canRestart', run: 'activateRestart'},
-    {label: 'Apagar', icon: 'system-shutdown-symbolic', available: 'canPowerOff', run: 'activatePowerOff'},
+    {label: 'Apagar', icon: POWER_ICON, available: 'canPowerOff', run: 'activatePowerOff'},
 ]);
 
 /**
@@ -216,18 +220,66 @@ export function userBadge(withName) {
 }
 
 /**
+ * @returns {St.BoxLayout} Avatar grande y centrado con el nombre debajo.
+ */
+export function userHero() {
+    const box = makeBox(true, {style_class: 'wm-app-menu-hero', x_expand: true});
+    box.add_child(new St.Icon({
+        icon_name: 'avatar-default-symbolic',
+        style_class: 'wm-app-menu-hero-avatar',
+        x_align: Clutter.ActorAlign.CENTER,
+    }));
+    box.add_child(new St.Label({text: userName(), style_class: 'wm-app-menu-user', x_align: Clutter.ActorAlign.CENTER}));
+    return box;
+}
+
+/**
+ * @returns {Array<{label: string, icon: string, run: () => void}>} Acciones
+ *     de sesion permitidas en este sistema.
+ */
+export function sessionActions() {
+    const actions = SystemActions.getDefault();
+    // Si la version no expone la propiedad, se muestra la accion.
+    return SESSION_ACTIONS
+        .filter(action => actions[action.available] !== false && typeof actions[action.run] === 'function')
+        .map(action => ({label: action.label, icon: action.icon, run: () => actions[action.run]()}));
+}
+
+/**
  * @param {() => void} close - Cierra el menu antes de la accion.
  * @returns {Array<St.Button>} Botones de las acciones de sesion permitidas.
  */
 export function sessionButtons(close) {
-    const actions = SystemActions.getDefault();
-    // Si la version no expone la propiedad, se muestra el boton.
-    return SESSION_ACTIONS
-        .filter(action => actions[action.available] !== false && typeof actions[action.run] === 'function')
-        .map(action => iconButton(action.icon, action.label, () => {
-            close();
-            actions[action.run]();
-        }));
+    return sessionActions().map(action => iconButton(action.icon, action.label, () => {
+        close();
+        action.run();
+    }));
+}
+
+/**
+ * @param {() => void} close
+ * @returns {Array<St.Button>} Un solo boton de apagar, que abre el dialogo
+ *     de GNOME con reiniciar y apagar; vacio si no se permite apagar.
+ */
+function powerButton(close) {
+    const action = sessionActions().find(item => item.icon === POWER_ICON);
+    return action ? [iconButton(action.icon, action.label, () => {
+        close();
+        action.run();
+    })] : [];
+}
+
+/**
+ * @param {() => void} close
+ * @returns {St.Button} Enlace de texto a la vista de actividades.
+ */
+function activitiesLink(close) {
+    const button = activatableButton(new St.Label({text: 'Actividades'}), 'wm-app-menu-link', () => {
+        close();
+        Main.overview.show();
+    }, 'Actividades');
+    button.x_expand = false;
+    return button;
 }
 
 /**
@@ -247,13 +299,29 @@ export function sessionButtons(close) {
  * @returns {Array<string>}
  */
 function enabledParts(parts, options) {
-    const enabled = {user: options.showUser, quicklinks: options.showQuickLinks, session: options.showSession};
+    const enabled = {
+        user: options.showUser,
+        avatar: options.showUser,
+        quicklinks: options.showQuickLinks,
+        session: options.showSession,
+        power: options.showSession,
+    };
     return parts.filter(part => enabled[part] ?? true);
 }
 
 /**
- * Barra horizontal (cabecera o pie): el usuario a la izquierda y el resto
- * de partes como iconos a la derecha.
+ * @param {Array<string>} parts
+ * @param {import('./menuLayouts.js').MenuOptions} options
+ * @returns {Array<string>} Partes visibles; vacio si solo quedan separadores.
+ */
+function visibleParts(parts, options) {
+    const visible = enabledParts(parts, options);
+    return visible.every(part => part === 'spacer') ? [] : visible;
+}
+
+/**
+ * Barra horizontal (cabecera, pie o junto al buscador). Las partes van en
+ * el orden dado; `spacer` separa las de la izquierda de las de la derecha.
  *
  * @param {Array<string>} parts
  * @param {PartsContext} context
@@ -261,34 +329,39 @@ function enabledParts(parts, options) {
  * @returns {St.BoxLayout | null} Null si no queda nada que mostrar.
  */
 export function partsBar(parts, context, styleClass) {
-    const visible = enabledParts(parts, context.options);
+    const visible = visibleParts(parts, context.options);
     if (visible.length === 0)
         return null;
     const bar = makeBox(false, {style_class: styleClass});
-    if (visible.includes('user'))
-        bar.add_child(userBadge(true));
-    bar.add_child(new St.Widget({x_expand: true}));
-    for (const part of visible.filter(name => name !== 'user'))
-        partIcons(part, context, 16).forEach(button => bar.add_child(button));
+    for (const part of visible) {
+        if (part === 'spacer')
+            bar.add_child(new St.Widget({x_expand: true}));
+        else if (part === 'user')
+            bar.add_child(userBadge(true));
+        else if (part === 'avatar')
+            bar.add_child(userHero());
+        else
+            partIcons(part, context, 16).forEach(button => bar.add_child(button));
+    }
     return bar;
 }
 
 /**
- * Barra vertical de iconos a la izquierda. La sesion va al fondo.
+ * Barra vertical de iconos a la izquierda.
  *
  * @param {Array<string>} parts
  * @param {PartsContext} context
  * @returns {St.BoxLayout | null}
  */
 export function partsRail(parts, context) {
-    const visible = enabledParts(parts, context.options);
+    const visible = visibleParts(parts, context.options);
     if (visible.length === 0)
         return null;
     const rail = makeBox(true, {style_class: 'wm-app-menu-rail', y_expand: true});
     for (const part of visible) {
-        if (part === 'session')
+        if (part === 'spacer')
             rail.add_child(new St.Widget({y_expand: true}));
-        if (part === 'user')
+        else if (part === 'user' || part === 'avatar')
             rail.add_child(userBadge(false));
         else
             partIcons(part, context, 20).forEach(button => rail.add_child(button));
@@ -297,22 +370,27 @@ export function partsRail(parts, context) {
 }
 
 /**
- * Columna derecha con texto: usuario, lugares y accesos en filas; la
- * sesion, en una fila de iconos al fondo.
+ * Columna con texto: usuario, lugares, accesos y favoritos en filas; la
+ * sesion, en una fila de iconos.
  *
  * @param {Array<string>} parts
  * @param {PartsContext} context
+ * @param {string} [styleClass] - Columna lateral o bloque bajo las categorias.
  * @returns {St.BoxLayout | null}
  */
-export function partsColumn(parts, context) {
-    const visible = enabledParts(parts, context.options);
+export function partsColumn(parts, context, styleClass = 'wm-app-menu-column') {
+    const visible = visibleParts(parts, context.options);
     if (visible.length === 0)
         return null;
-    const column = makeBox(true, {style_class: 'wm-app-menu-column', y_expand: true});
+    const column = makeBox(true, {style_class: styleClass, y_expand: true});
     const iconSize = context.options.listIconSize;
     for (const part of visible) {
-        if (part === 'user') {
+        if (part === 'spacer') {
+            column.add_child(new St.Widget({y_expand: true}));
+        } else if (part === 'user') {
             column.add_child(userBadge(true));
+        } else if (part === 'avatar') {
+            column.add_child(userHero());
         } else if (part === 'places') {
             column.add_child(sectionTitle('Lugares'));
             for (const place of context.catalog.places())
@@ -323,10 +401,9 @@ export function partsColumn(parts, context) {
         } else if (part === 'favorites') {
             for (const record of context.catalog.favorites())
                 column.add_child(appRow(record, iconSize, context.launch));
-        } else if (part === 'session') {
-            column.add_child(new St.Widget({y_expand: true}));
-            const row = makeBox(false, {style_class: 'wm-app-menu-session-row'});
-            sessionButtons(context.close).forEach(button => row.add_child(button));
+        } else {
+            const row = makeBox(false, {style_class: 'wm-app-menu-session-row', x_align: Clutter.ActorAlign.CENTER});
+            partIcons(part, context, 16).forEach(button => row.add_child(button));
             column.add_child(row);
         }
     }
@@ -334,7 +411,7 @@ export function partsColumn(parts, context) {
 }
 
 /**
- * @param {string} part - Parte con iconos (no `user`).
+ * @param {string} part - Parte con iconos o enlace (no `user` ni `spacer`).
  * @param {PartsContext} context
  * @param {number} iconSize
  * @returns {Array<St.Button>}
@@ -349,6 +426,10 @@ function partIcons(part, context, iconSize) {
         return context.catalog.quickLinks().map(link => iconButton(link.icon, link.label, () => context.launch(link.record), iconSize));
     case 'session':
         return sessionButtons(context.close);
+    case 'power':
+        return powerButton(context.close);
+    case 'activities':
+        return [activitiesLink(context.close)];
     default:
         return [];
     }

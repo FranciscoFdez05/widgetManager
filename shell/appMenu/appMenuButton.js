@@ -15,7 +15,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import {layoutSpec} from '../../core/appMenuModel.js';
+import {layoutSpec, menuWidthFor} from '../../core/appMenuModel.js';
 import {buildMenuStyle} from '../../core/shellStyles.js';
 import {makeBox} from '../compat.js';
 import {createMenuLayout} from './menuLayouts.js';
@@ -51,7 +51,11 @@ class AppMenuButton extends PanelMenu.Button {
         this.menu.box.set_style(buildMenuStyle(theme));
         this._layout = createMenuLayout({
             catalog,
-            options: spec.geometry === 'side' ? {...options, height: sideMenuHeight(options.height)} : options,
+            options: {
+                ...options,
+                width: menuWidthFor(spec, options.width),
+                height: spec.geometry === 'side' ? sideMenuHeight(options.height) : options.height,
+            },
             spec,
             close: () => this.menu.close(),
         });

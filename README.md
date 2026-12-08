@@ -74,28 +74,28 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   - vista previa en vivo en las preferencias, con un boton que simula una ventana maximizada para ver la transparencia dinamica;
   - que mostrar: Actividades, reloj (posicion, dia de la semana, fecha y segundos), ajustes rapidos, distribucion de teclado, menu de accesibilidad y menu de aplicaciones.
     El formato del reloj edita las claves del sistema `clock-show-weekday`, `clock-show-date` y `clock-show-seconds` de `org.gnome.desktop.interface`, por lo que afecta a toda la sesion.
-- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con 24 disenos, que en Preferencias > Menu se eligen pulsando su boceto (pintado con los colores del menu). Estan agrupados como en ArcMenu; la ultima columna indica el diseno de ArcMenu en el que se inspira cada uno:
+- **Menu de aplicaciones** (inspirado en ArcMenu, codigo propio): boton en la barra superior con 24 disenos, que en Preferencias > Menu > Diseno del menu se eligen pulsando su boceto (pintado con los colores del menu). Estan agrupados como en ArcMenu; la ultima columna indica el diseno de ArcMenu en el que se inspira cada uno:
 
   | Grupo | Diseno (`appmenu-layout`) | Que muestra | Equivale en ArcMenu |
   | --- | --- | --- | --- |
-  | Tradicionales | `classic` | Categorias a la izquierda y aplicaciones a la derecha | Brisk |
-  | | `sidebar-places` | Categorias, aplicaciones y columna con usuario, lugares y accesos | ArcMenu |
-  | | `categories-right` | Aplicaciones a la izquierda y categorias a la derecha | Budgie |
-  | | `categories-hover` | Categorias que se eligen al pasar el raton, sin buscador ni pie | GNOME Menu |
-  | | `rail-categories` | Barra de iconos con favoritos y sesion, categorias y aplicaciones | Mint |
-  | | `header-categories` | Cabecera con usuario, accesos y sesion; categorias a la derecha | Whisker |
-  | Modernos | `grid` | Ancladas en rejilla, mas usadas y lista completa | 11 |
-  | | `pinned-list` | Como la rejilla, con cabecera de usuario | a.z. |
-  | | `header-grid` | Cabecera de usuario y sesion, categorias y rejilla | Enterprise |
-  | | `rail-grid` | Barra de iconos (usuario, lugares, accesos, sesion) y ancladas | Insider |
-  | | `tabs` | Pestanas abajo: favoritos, aplicaciones por categoria y lugares | Plasma |
-  | | `folders` | Rejilla con las carpetas de la cuadricula de aplicaciones de GNOME | Pop |
-  | | `two-column` | Ancladas en lista y columna con usuario, lugares y sesion; buscador abajo | Redmond |
-  | | `sleek` | Cabecera de usuario, lista completa y lugares al lado | Sleek |
-  | | `icon-categories` | Categorias solo con icono y lista | tognee |
-  | | `dash` | Filtro de categorias arriba y rejilla | Unity |
-  | | `rail-list-tiles` | Barra de iconos, lista completa y mosaico de ancladas | Windows |
-  | | `zest` | Ancladas y mas usadas con el buscador abajo | Zest |
+  | Tradicionales | `classic` | Buscador con boton de apagar; categorias con icono, accesos y sesion debajo; aplicaciones a la derecha | Brisk |
+  | | `sidebar-places` | Una lista que pasa de categorias a aplicaciones, buscador abajo y columna con usuario, lugares, accesos y sesion | ArcMenu |
+  | | `categories-right` | Buscador con boton de apagar; categorias solo con texto a la izquierda y aplicaciones | Budgie |
+  | | `categories-hover` | Categorias que se eligen al pasar el raton, sin buscador, y enlace a Actividades abajo | GNOME Menu |
+  | | `rail-categories` | Barra de favoritos y sesion, buscador, categorias con icono y aplicaciones | Mint |
+  | | `header-categories` | Cabecera con usuario, accesos y apagado; buscador, categorias con icono y aplicaciones | Whisker |
+  | Modernos | `grid` | Ancladas en rejilla, mas usadas en dos columnas y pie con usuario | 11 |
+  | | `pinned-list` | Ancladas en rejilla y pie con usuario | a.z. |
+  | | `header-grid` | Cabecera con usuario y buscador; categorias con la sesion debajo y rejilla | Enterprise |
+  | | `rail-grid` | Barra de iconos abajo, avatar grande, buscador y rejilla | Insider |
+  | | `tabs` | Cabecera de usuario, buscador, categorias navegables y 5 pestanas abajo | Plasma |
+  | | `folders` | Rejilla de iconos grandes y las carpetas de GNOME como botones abajo | Pop |
+  | | `two-column` | Rejilla de todas las aplicaciones y columna con usuario, lugares, accesos y sesion | Redmond |
+  | | `sleek` | Ancladas en rejilla y columna con avatar grande, lugares y apagado | Sleek |
+  | | `icon-categories` | Estrecho: barra con usuario, lugares y sesion, categorias navegables y buscador abajo | tognee |
+  | | `dash` | Rejilla de iconos grandes y categorias como iconos abajo | Unity |
+  | | `rail-list-tiles` | Barra de iconos, lista completa con buscador abajo y mosaico de ancladas | Windows |
+  | | `zest` | Columna izquierda con usuario, lugares y sesion; categorias, aplicaciones y buscador abajo | Zest |
   | Tactiles | `centered-grid` | Rejilla de todas las aplicaciones con iconos un 50 % mayores | Chromebook |
   | | `paged-grid` | Rejilla con botones para pasar a categorias | Elementary |
   | Lanzadores | `overview` | Sin menu: el boton abre la cuadricula de aplicaciones de GNOME | GNOME Overview |
@@ -103,7 +103,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   | Alternativos | `raven` | Panel a toda la altura de la pantalla con barra de iconos | Raven |
   | | `compact` | Una sola lista con favoritos, mas usadas y todas | (propio) |
 
-  Las rejillas usan como maximo las columnas configuradas y menos si no caben junto a las barras laterales. Los lugares son las carpetas del usuario (personal, Documentos, Descargas, Imagenes, Musica y Videos) que existen en el sistema.
+  Cada diseno ajusta la anchura configurada a su forma (los de una sola lista son mas estrechos y los de rejilla ancha, mas anchos), con un minimo de 280 px. Las categorias navegables muestran la lista de categorias y, al pulsar una, sus aplicaciones con un boton para volver. Las rejillas usan como maximo las columnas configuradas y menos si no caben junto a las barras laterales. Los lugares son las carpetas del usuario (personal, Documentos, Descargas, Imagenes, Musica y Videos) que existen en el sistema.
 
   Incluye buscador (sin distinguir tildes), accesos a Archivos, Ajustes y Terminal, y botones para bloquear, cerrar sesion, suspender, reiniciar y apagar. Se puede configurar la posicion, el icono (del tema o una imagen), el texto, el tamano, las columnas, el tamano de los iconos, el color, la opacidad y el radio. Atajo: `Super+Alt+Espacio`.
 - **Dock**: edita los ajustes del propio Ubuntu Dock:

@@ -18,8 +18,8 @@ import St from 'gi://St';
 import {fitGridColumns, groupByCategory, searchApps, sortApps} from '../../core/appMenuModel.js';
 import {makeBox, makeScrollView} from '../compat.js';
 import {
-    activatableButton, appGrid, appRow, emptyLabel, gridTile, iconButton, iconRow, partsBar, partsColumn,
-    partsRail, sectionTitle, themedIcon, tileGrid,
+    activatableButton, appGrid, appRow, emptyLabel, iconButton, iconRow, partsBar, partsColumn, partsRail,
+    sectionTitle, sessionActions, themedIcon,
 } from './menuWidgets.js';
 
 /** Aplicaciones mas usadas que se muestran. */
@@ -41,12 +41,18 @@ const SPECIAL_CATEGORIES = Object.freeze({
     all: {label: 'Todas', icons: ['view-app-grid-symbolic']},
 });
 
-/** Pestanas del diseno `tabs`. */
+/** Pestanas del diseno `tabs`, abajo; la primera vista es la de aplicaciones. */
 const TABS = Object.freeze([
     {id: 'favorites', label: 'Favoritos', icon: 'starred-symbolic'},
     {id: 'apps', label: 'Aplicaciones', icon: 'view-app-grid-symbolic'},
     {id: 'places', label: 'Lugares', icon: 'folder-symbolic'},
+    {id: 'recent', label: 'Recientes', icon: 'document-open-recent-symbolic'},
+    {id: 'session', label: 'Salir', icon: 'system-shutdown-symbolic'},
 ]);
+const DEFAULT_TAB = 'apps';
+
+/** Primera entrada de las categorias por carpetas: todas las aplicaciones. */
+const FOLDERS_HOME = Object.freeze({id: 'all', label: 'Inicio', icons: ['user-home-symbolic', 'go-home-symbolic']});
 
 /**
  * @typedef {object} MenuOptions
@@ -81,6 +87,7 @@ class MenuLayout {
         this._apps = [];
         this._results = [];
         this._entry = null;
+        this._header = null;
         this._slots = [];
         this.actor = this._build();
     }
@@ -102,6 +109,9 @@ class MenuLayout {
             slot.set_child(child);
             slot.visible = child !== null;
         }
+        // Sin partes visibles ni buscador, la cabecera solo dejaria su borde.
+        if (this._header)
+            this._header.visible = this._header.get_children().some(child => child.visible);
         this._refreshBrowse();
     }
 
@@ -184,19 +194,43 @@ class MenuLayout {
     _build() {
         const spec = this._spec;
         const context = this._partsContext();
-        const root = makeBox(true, {style_class: 'wm-app-menu-root'});
+        const root = makeBox(false, {style_class: 'wm-app-menu-root'});
         root.set_size(this._options.width, this._options.height);
 
-        if (spec.header)
-            root.add_child(this._slot(() => partsBar(spec.header, context, 'wm-app-menu-header')));
+        if (spec.rail)
+            root.add_child(this._slot(() => partsRail(spec.rail, context), {x_expand: false, y_expand: true}));
+        if (spec.column && spec.columnSide === 'left')
+            root.add_child(this._columnSlot(context));
+        root.add_child(this._buildCenter(context));
+        if (spec.column && spec.columnSide === 'right')
+            root.add_child(this._columnSlot(context));
+        return root;
+    }
+
+    /**
+     * @param {import('./menuWidgets.js').PartsContext} context
+     * @returns {St.Bin}
+     */
+    _columnSlot(context) {
+        const styleClass = this._spec.columnSide === 'left' ? 'wm-app-menu-column wm-app-menu-column-left' : 'wm-app-menu-column';
+        return this._slot(() => partsColumn(this._spec.column, context, styleClass), {x_expand: false, y_expand: true});
+    }
+
+    /**
+     * Zona central: cabecera, buscador, navegacion o resultados y pie.
+     *
+     * @param {import('./menuWidgets.js').PartsContext} context
+     * @returns {St.BoxLayout}
+     */
+    _buildCenter(context) {
+        const spec = this._spec;
+        const center = makeBox(true, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-center'});
         if (spec.search !== 'none')
             this._entry = this._buildSearch();
+        if (spec.header || spec.search === 'header')
+            center.add_child(this._buildHeader(context));
         if (spec.search === 'top')
-            root.add_child(this._entry);
-
-        const row = makeBox(false, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-columns'});
-        if (spec.rail)
-            row.add_child(this._slot(() => partsRail(spec.rail, context), {x_expand: false, y_expand: true}));
+            center.add_child(this._searchRow(context));
 
         // Navegacion y resultados se superponen y se alterna su visibilidad.
         const body = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
@@ -205,17 +239,47 @@ class MenuLayout {
         this._resultsView = makeScrollView(this._resultsBox, {x_expand: true, y_expand: true, visible: false});
         body.add_child(this._browse);
         body.add_child(this._resultsView);
-        row.add_child(body);
-
-        if (spec.column)
-            row.add_child(this._slot(() => partsColumn(spec.column, context), {x_expand: false, y_expand: true}));
-        root.add_child(row);
+        center.add_child(body);
 
         if (spec.search === 'bottom')
-            root.add_child(this._entry);
+            center.add_child(this._searchRow(context));
         if (spec.footer)
-            root.add_child(this._slot(() => partsBar(spec.footer, context, 'wm-app-menu-footer')));
-        return root;
+            center.add_child(this._slot(() => partsBar(spec.footer, context, 'wm-app-menu-footer')));
+        return center;
+    }
+
+    /**
+     * Cabecera con sus partes y, si el diseno lo pide, el buscador a la derecha.
+     *
+     * @param {import('./menuWidgets.js').PartsContext} context
+     * @returns {St.BoxLayout}
+     */
+    _buildHeader(context) {
+        const spec = this._spec;
+        const hero = spec.header?.includes('avatar');
+        const header = makeBox(false, {style_class: hero ? 'wm-app-menu-header wm-app-menu-header-hero' : 'wm-app-menu-header'});
+        if (spec.header) {
+            header.add_child(this._slot(() => partsBar(spec.header, context, 'wm-app-menu-parts-bar'),
+                {x_expand: spec.search !== 'header', y_align: Clutter.ActorAlign.CENTER}));
+        }
+        if (spec.search === 'header')
+            header.add_child(this._entry);
+        this._header = header;
+        return header;
+    }
+
+    /**
+     * @param {import('./menuWidgets.js').PartsContext} context
+     * @returns {Clutter.Actor} El buscador, con sus botones al lado si los hay.
+     */
+    _searchRow(context) {
+        if (!this._spec.searchParts)
+            return this._entry;
+        const row = makeBox(false, {style_class: 'wm-app-menu-search-row'});
+        row.add_child(this._entry);
+        row.add_child(this._slot(() => partsBar(this._spec.searchParts, context, 'wm-app-menu-parts-bar'),
+            {x_expand: false, y_align: Clutter.ActorAlign.CENTER}));
+        return row;
     }
 
     /** @returns {St.Entry} */
@@ -288,14 +352,8 @@ class ComposedLayout extends MenuLayout {
             browse.add_child(this._buildViewToggle());
 
         const side = spec.categories?.side;
-        if (side === 'top') {
-            this._categoriesBox = makeBox(false, {style_class: 'wm-app-menu-chips'});
-            browse.add_child(makeScrollView(this._categoriesBox, {
-                x_expand: true,
-                hscrollbar_policy: St.PolicyType.AUTOMATIC,
-                vscrollbar_policy: St.PolicyType.NEVER,
-            }));
-        }
+        if (side === 'top')
+            browse.add_child(this._buildCategoryStrip('wm-app-menu-chips'));
 
         const row = makeBox(false, {x_expand: true, y_expand: true, style_class: 'wm-app-menu-columns'});
         if (side === 'left')
@@ -310,19 +368,45 @@ class ComposedLayout extends MenuLayout {
             row.add_child(this._buildSidebar());
         browse.add_child(row);
 
+        if (side === 'bottom')
+            browse.add_child(this._buildCategoryStrip('wm-app-menu-tabs'));
         if (spec.main === 'tabs')
             browse.add_child(this._buildTabBar());
         return browse;
     }
 
-    /** @returns {St.ScrollView} */
+    /**
+     * Fila de categorias con desplazamiento horizontal (arriba o abajo).
+     *
+     * @param {string} styleClass
+     * @returns {St.ScrollView}
+     */
+    _buildCategoryStrip(styleClass) {
+        this._categoriesBox = makeBox(false, {style_class: styleClass});
+        return makeScrollView(this._categoriesBox, {
+            x_expand: true,
+            hscrollbar_policy: St.PolicyType.AUTOMATIC,
+            vscrollbar_policy: St.PolicyType.NEVER,
+        });
+    }
+
+    /** @returns {Clutter.Actor} Categorias laterales, con sus partes debajo si las hay. */
     _buildSidebar() {
         const iconsOnly = this._spec.categories.style === 'icon';
         this._categoriesBox = makeBox(true, {style_class: 'wm-app-menu-categories'});
-        this._sidebar = makeScrollView(this._categoriesBox, {
+        const scroll = makeScrollView(this._categoriesBox, {
             y_expand: true,
             style_class: iconsOnly ? 'wm-app-menu-icon-sidebar' : 'wm-app-menu-sidebar',
         });
+        if (!this._spec.sidebarParts) {
+            this._sidebar = scroll;
+            return scroll;
+        }
+        this._sidebar = makeBox(true, {y_expand: true, style_class: 'wm-app-menu-sidebar-box'});
+        this._sidebar.add_child(scroll);
+        this._sidebar.add_child(this._slot(
+            () => partsColumn(this._spec.sidebarParts, this._partsContext(), 'wm-app-menu-sidebar-parts'),
+            {x_expand: true, y_expand: false}));
         return this._sidebar;
     }
 
@@ -343,12 +427,9 @@ class ComposedLayout extends MenuLayout {
         const bar = makeBox(false, {style_class: 'wm-app-menu-tabs'});
         this._tabButtons = new Map();
         for (const tab of TABS) {
-            const box = makeBox(true, {style_class: 'wm-app-menu-tab-box'});
-            const icon = new St.Icon({icon_name: tab.icon, icon_size: 16, x_align: Clutter.ActorAlign.CENTER});
-            box.add_child(icon);
-            box.add_child(new St.Label({text: tab.label, x_align: Clutter.ActorAlign.CENTER}));
-            const button = activatableButton(box, 'wm-app-menu-tab', () => {
+            const button = activatableButton(stackedContent(new St.Icon({icon_name: tab.icon, icon_size: 16}), tab.label), 'wm-app-menu-tab', () => {
                 this._tab = tab.id;
+                this._drillId = null;
                 this._render();
             }, tab.label);
             this._tabButtons.set(tab.id, button);
@@ -359,11 +440,16 @@ class ComposedLayout extends MenuLayout {
 
     _refreshBrowse() {
         this._homeView = 'home';
-        this._folderId = null;
-        this._tab = 'favorites';
+        this._drillId = null;
+        this._tab = DEFAULT_TAB;
         this._mode = 'grid';
-        if (this._spec.categories)
-            this._refreshCategories();
+        if (this._spec.categories || this._spec.main === 'tabs') {
+            this._categories = this._buildCategoryList();
+            if (!this._categories.some(category => category.id === this._selectedId))
+                this._selectedId = this._categories[0]?.id ?? null;
+        }
+        if (this._categoriesBox)
+            this._fillCategoryButtons();
         this._render();
     }
 
@@ -375,22 +461,15 @@ class ComposedLayout extends MenuLayout {
         this._render();
     }
 
-    _refreshCategories() {
-        this._categories = this._buildCategoryList();
-        if (!this._categories.some(category => category.id === this._selectedId))
-            this._selectedId = this._categories[0].id;
-
+    _fillCategoryButtons() {
         const {side, style, hover} = this._spec.categories;
-        const iconsOnly = style === 'icon';
+        const styleClass = {top: 'wm-app-menu-chip', bottom: 'wm-app-menu-tab'}[side] ?? 'wm-app-menu-category';
         this._categoriesBox.destroy_all_children();
         this._categoryButtons = new Map();
         for (const category of this._categories) {
-            const child = iconsOnly
-                ? themedIcon(category.icons, 20)
-                : new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER});
-            const styleClass = side === 'top' ? 'wm-app-menu-chip' : 'wm-app-menu-category';
-            const button = activatableButton(child, styleClass, () => this._select(category.id), category.label);
-            if (side === 'top' || iconsOnly)
+            const button = activatableButton(categoryContent(category, style, side), styleClass,
+                () => this._select(category.id), category.label);
+            if (side === 'top' || side === 'bottom' || style === 'icon')
                 button.x_expand = false;
             if (hover) {
                 button.connect('notify::hover', () => {
@@ -407,6 +486,13 @@ class ComposedLayout extends MenuLayout {
      * @returns {Array<{id: string, label: string, icons: Array<string>, apps: Array<object>}>}
      */
     _buildCategoryList() {
+        if (this._spec.categories?.source === 'folders') {
+            const {folders} = this._catalog.appFolders();
+            return [
+                {...FOLDERS_HOME, apps: sortApps(this._apps)},
+                ...folders.map(folder => ({id: `folder:${folder.id}`, label: folder.name, icons: ['folder-symbolic'], apps: folder.apps})),
+            ];
+        }
         const special = id => ({id, ...SPECIAL_CATEGORIES[id]});
         const list = [{...special('favorites'), apps: this._catalog.favorites()}];
         if (this._options.showRecent)
@@ -420,6 +506,14 @@ class ComposedLayout extends MenuLayout {
      */
     _select(id) {
         this._selectedId = id;
+        this._render();
+    }
+
+    /**
+     * @param {string | null} id - Categoria abierta; null vuelve a la lista.
+     */
+    _drill(id) {
+        this._drillId = id;
         this._render();
     }
 
@@ -445,14 +539,35 @@ class ComposedLayout extends MenuLayout {
         this._markChecked(this._modeButtons, this._mode);
         this._markChecked(this._tabButtons, this._tab);
 
-        const showCategories = Boolean(this._spec.categories) && (!this._spec.viewToggle || this._mode === 'categories');
+        const side = this._spec.categories?.side;
+        const showCategories = Boolean(side) && side !== 'drill' && (!this._spec.viewToggle || this._mode === 'categories');
         if (this._sidebar)
             this._sidebar.visible = showCategories;
 
-        if (showCategories)
+        if (side === 'drill')
+            this._renderDrill();
+        else if (showCategories)
             this._renderCategory();
         else
             this._renderMain();
+    }
+
+    /** Lista de categorias con flecha o, si hay una abierta, sus aplicaciones. */
+    _renderDrill() {
+        const open = this._categories.find(category => category.id === this._drillId);
+        if (open) {
+            this._contentBox.add_child(this._sectionHeader(open.label, 'Volver', () => this._drill(null)));
+            this._addRows(open.apps, 'No hay aplicaciones');
+            return;
+        }
+        const iconSize = this._options.listIconSize;
+        for (const category of this._categories) {
+            const box = makeBox(false, {style_class: 'wm-app-menu-row-box'});
+            box.add_child(themedIcon(category.icons, iconSize));
+            box.add_child(new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER, x_expand: true}));
+            box.add_child(new St.Icon({icon_name: 'go-next-symbolic', icon_size: 12}));
+            this._contentBox.add_child(activatableButton(box, 'wm-app-menu-row', () => this._drill(category.id), category.label));
+        }
     }
 
     _renderCategory() {
@@ -472,7 +587,7 @@ class ComposedLayout extends MenuLayout {
         case 'home':
             this._renderHome(true);
             break;
-        case 'pinned-list':
+        case 'pinned':
             this._renderHome(false);
             break;
         case 'sections':
@@ -480,9 +595,6 @@ class ComposedLayout extends MenuLayout {
             break;
         case 'tiles':
             this._renderTiles();
-            break;
-        case 'folders':
-            this._renderFolders();
             break;
         case 'tabs':
             this._renderTab();
@@ -493,28 +605,22 @@ class ComposedLayout extends MenuLayout {
     }
 
     /**
-     * Inicio con las ancladas y las mas usadas, y la lista completa a un clic.
+     * Inicio con las ancladas en rejilla y la lista completa a un clic.
      *
-     * @param {boolean} pinnedAsGrid - Ancladas en rejilla (si no, en filas).
+     * @param {boolean} withRecent - Anade las mas usadas en dos columnas.
      */
-    _renderHome(pinnedAsGrid) {
+    _renderHome(withRecent) {
         if (this._homeView === 'all') {
             this._contentBox.add_child(this._sectionHeader('Todas las aplicaciones', 'Volver', () => this._showHome('home')));
             this._addRows(sortApps(this._apps), 'No hay aplicaciones');
             return;
         }
         this._contentBox.add_child(this._sectionHeader('Ancladas', 'Todas las aplicaciones', () => this._showHome('all')));
-        const favorites = this._catalog.favorites();
-        if (favorites.length === 0)
-            this._contentBox.add_child(emptyLabel('Anade favoritos desde el dock'));
-        else if (pinnedAsGrid)
-            this._addGrid(favorites, '');
-        else
-            this._addRows(favorites, '');
+        this._addGrid(this._catalog.favorites(), 'Anade favoritos desde el dock');
 
-        if (this._options.showRecent) {
+        if (withRecent && this._options.showRecent) {
             this._contentBox.add_child(sectionTitle('Mas usadas'));
-            this._addRows(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
+            this._addTwoColumns(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
         }
     }
 
@@ -551,45 +657,28 @@ class ComposedLayout extends MenuLayout {
             this._tilesBox.add_child(this._grid(favorites));
     }
 
-    /** Carpetas de GNOME y aplicaciones sueltas, o el interior de una carpeta. */
-    _renderFolders() {
-        const {folders, loose} = this._catalog.appFolders();
-        const open = folders.find(folder => folder.id === this._folderId);
-        if (open) {
-            this._contentBox.add_child(this._sectionHeader(open.name, 'Volver', () => this._openFolder(null)));
-            this._addGrid(open.apps, 'Carpeta vacia');
-            return;
-        }
-        const size = this._gridIconSize;
-        const tiles = folders.map(folder =>
-            gridTile(themedIcon(['folder-symbolic'], size), folder.name, size, () => this._openFolder(folder.id)));
-        for (const record of loose)
-            tiles.push(gridTile(record.app.create_icon_texture(size), record.name, size, () => this._launch(record)));
-        if (tiles.length === 0)
-            this._contentBox.add_child(emptyLabel('No hay aplicaciones'));
-        else
-            this._contentBox.add_child(tileGrid(tiles, this._columns));
-    }
-
-    /**
-     * @param {string | null} folderId
-     */
-    _openFolder(folderId) {
-        this._folderId = folderId;
-        this._render();
-    }
-
     _renderTab() {
-        if (this._tab === 'apps') {
-            for (const group of groupByCategory(this._apps)) {
-                this._contentBox.add_child(sectionTitle(group.label));
-                this._addRows(group.apps, '');
-            }
-        } else if (this._tab === 'places') {
-            const iconSize = this._options.listIconSize;
+        const iconSize = this._options.listIconSize;
+        switch (this._tab) {
+        case 'apps':
+            this._renderDrill();
+            break;
+        case 'places':
             for (const place of this._catalog.places())
                 this._contentBox.add_child(iconRow(place.icon, place.label, iconSize, () => this._openPlace(place)));
-        } else {
+            break;
+        case 'recent':
+            this._addRows(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
+            break;
+        case 'session':
+            for (const action of sessionActions()) {
+                this._contentBox.add_child(iconRow(action.icon, action.label, iconSize, () => {
+                    this._close();
+                    action.run();
+                }));
+            }
+            break;
+        default:
             this._addGrid(this._catalog.favorites(), 'Anade favoritos desde el dock');
         }
     }
@@ -602,6 +691,26 @@ class ComposedLayout extends MenuLayout {
         const box = makeBox(true, {style_class: 'wm-app-menu-list'});
         this._fillRows(records, box, emptyText);
         this._contentBox.add_child(box);
+    }
+
+    /**
+     * Filas repartidas en dos columnas, de izquierda a derecha.
+     *
+     * @param {Array<object>} records
+     * @param {string} emptyText
+     */
+    _addTwoColumns(records, emptyText) {
+        if (records.length === 0) {
+            this._contentBox.add_child(emptyLabel(emptyText));
+            return;
+        }
+        const row = makeBox(false, {style_class: 'wm-app-menu-columns'});
+        for (const parity of [0, 1]) {
+            const box = makeBox(true, {style_class: 'wm-app-menu-list', x_expand: true});
+            this._fillRows(records.filter((_, index) => index % 2 === parity), box, '');
+            row.add_child(box);
+        }
+        this._contentBox.add_child(row);
     }
 
     /**
@@ -628,6 +737,40 @@ class ComposedLayout extends MenuLayout {
             onActivate: record => this._launch(record),
         });
     }
+}
+
+/**
+ * @param {St.Icon} icon
+ * @param {string} label
+ * @returns {St.BoxLayout} Icono con el texto debajo (pestanas y barras inferiores).
+ */
+function stackedContent(icon, label) {
+    const box = makeBox(true, {style_class: 'wm-app-menu-tab-box'});
+    icon.x_align = Clutter.ActorAlign.CENTER;
+    box.add_child(icon);
+    box.add_child(new St.Label({text: label, x_align: Clutter.ActorAlign.CENTER}));
+    return box;
+}
+
+/**
+ * Contenido del boton de una categoria segun el estilo del diseno.
+ *
+ * @param {{label: string, icons: Array<string>}} category
+ * @param {'label' | 'icon' | 'icon-label'} style
+ * @param {string} side
+ * @returns {Clutter.Actor}
+ */
+function categoryContent(category, style, side) {
+    if (style === 'icon')
+        return themedIcon(category.icons, 20);
+    if (style === 'label')
+        return new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER});
+    if (side === 'bottom')
+        return stackedContent(themedIcon(category.icons, 20), category.label);
+    const box = makeBox(false, {style_class: 'wm-app-menu-row-box'});
+    box.add_child(themedIcon(category.icons, 16));
+    box.add_child(new St.Label({text: category.label, y_align: Clutter.ActorAlign.CENTER, x_expand: true}));
+    return box;
 }
 
 /**

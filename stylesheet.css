@@ -804,6 +804,51 @@
   spacing: 2px;
 }
 
+/* Zona central (cabecera, buscador, contenido y pie) y piezas que la
+ * rodean segun el diseno. */
+.wm-app-menu-center {
+  spacing: 8px;
+}
+
+.wm-app-menu-search-row,
+.wm-app-menu-parts-bar {
+  spacing: 4px;
+}
+
+.wm-app-menu-header-hero {
+  padding-bottom: 0;
+  border-bottom-width: 0;
+}
+
+.wm-app-menu-hero {
+  spacing: 6px;
+  padding: 8px 0;
+}
+
+.wm-app-menu-hero-avatar {
+  icon-size: 56px;
+  padding: 10px;
+  border-radius: 99px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.wm-app-menu-column-left {
+  padding-left: 0;
+  padding-right: 8px;
+  border-left-width: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wm-app-menu-sidebar-box {
+  spacing: 4px;
+}
+
+.wm-app-menu-sidebar-parts {
+  spacing: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .wm-app-menu-runner {
   padding: 2px;
 }
