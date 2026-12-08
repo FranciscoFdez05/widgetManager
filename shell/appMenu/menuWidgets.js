@@ -358,13 +358,19 @@ export function partsRail(parts, context) {
     if (visible.length === 0)
         return null;
     const rail = makeBox(true, {style_class: 'wm-app-menu-rail', y_expand: true});
+    // Sin centrar, el avatar (una caja horizontal) se pega a la izquierda
+    // mientras los botones centran su icono: la columna queda torcida.
+    const addCentered = actor => {
+        actor.x_align = Clutter.ActorAlign.CENTER;
+        rail.add_child(actor);
+    };
     for (const part of visible) {
         if (part === 'spacer')
             rail.add_child(new St.Widget({y_expand: true}));
         else if (part === 'user' || part === 'avatar')
-            rail.add_child(userBadge(false));
+            addCentered(userBadge(false));
         else
-            partIcons(part, context, 20).forEach(button => rail.add_child(button));
+            partIcons(part, context, 20).forEach(addCentered);
     }
     return rail;
 }

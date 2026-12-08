@@ -734,7 +734,7 @@
 .wm-app-menu-rail {
   width: 44px;
   spacing: 4px;
-  padding-right: 4px;
+  padding: 0 2px;
   border-right: 1px solid rgba(255, 255, 255, 0.1);
 }
 
