@@ -43,7 +43,7 @@ Declara soporte para GNOME 45 a 50. Las versiones anteriores a GNOME 45
   | Reloj | Digital, analogico, minimalista, vertical (horas sobre minutos), binario (digitos en puntos), en palabras ("Son las tres y cuarto") |
   | Calendario | Mes, dia destacado, semana, progreso del ano (dia del ano, semana y barra), proximos dias |
   | Notas rapidas | Nota, lista (cada linea como un punto), destacada (texto grande), posit (fondo de acento), con titular (la primera linea en grande) |
-  | Monitor del sistema | Barras, anillos, compacto (solo porcentajes), grafica (historial de CPU y RAM), medidores semicirculares |
+  | Monitor del sistema | Barras, anillos, compacto (solo porcentajes), grafica (historial de CPU y RAM), medidores semicirculares, anillos en vertical (porcentaje dentro del anillo) |
   | Multimedia | Completo, compacto (una fila sin caratula), caratula grande, solo controles, solo texto (titulo, artista y album) |
   | Tiempo | Completo, compacto (icono y temperatura), prevision por horas, detallado (sensacion termica, humedad y viento), minimalista |
   | Sol y luna | Completo, arco solar, compacto, luna (fase dibujada), horario (salida, puesta y duracion del dia) |

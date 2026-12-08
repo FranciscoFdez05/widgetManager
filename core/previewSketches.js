@@ -250,6 +250,12 @@ const WIDGET_SKETCHES = Object.freeze({
             arc(x, 0.62, 0.17, -0.25, -0.25 + [0.35, 0.6, 0.45][index] * 0.5),
             bar(x - 0.07, 0.8, 0.14),
         ]),
+        stackedRings: () => [0.2, 0.5, 0.8].flatMap((y, index) => [
+            circle(0.5, y, 0.13, 'faint', false),
+            arc(0.5, y, 0.13, 0, [0.35, 0.6, 0.45][index]),
+            bar(0.47, y - 0.03, 0.06, 'fg', 0.03),
+            bar(0.48, y + 0.02, 0.04, 'soft', 0.03),
+        ]),
     },
     media: {
         full: () => [

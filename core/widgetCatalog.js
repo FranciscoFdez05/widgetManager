@@ -100,7 +100,7 @@ export const WIDGET_TYPES = Object.freeze([
     },
     {
         type: 'system',
-        variants: variantList([['bars', 'Barras'], ['rings', 'Anillos'], ['compact', 'Compacto'], ['graph', 'Grafica'], ['gauges', 'Medidores']]),
+        variants: variantList([['bars', 'Barras'], ['rings', 'Anillos'], ['compact', 'Compacto'], ['graph', 'Grafica'], ['gauges', 'Medidores'], ['stackedRings', 'Anillos vertical']]),
         name: 'Monitor del sistema',
         defaultSize: {w: 4, h: 3},
         minSize: {w: 3, h: 2},

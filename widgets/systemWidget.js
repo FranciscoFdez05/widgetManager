@@ -27,6 +27,8 @@ const DISK_ATTRIBUTES = 'filesystem::size,filesystem::free';
 const decoder = new TextDecoder();
 const RING_LINE_RATIO = 0.12;
 const GAUGE_LINE_RATIO = 0.22;
+// Mas fino que el anillo normal: el texto va dentro y necesita hueco.
+const STACKED_RING_LINE_RATIO = 0.08;
 // Muestras de la grafica: con el intervalo por defecto (2 s), dos minutos.
 const GRAPH_SAMPLES = 60;
 // La RAM va en el color del texto para distinguirla de la CPU (acento).
@@ -56,14 +58,16 @@ export class SystemWidget extends BaseWidget {
         if (this.variant === 'graph')
             return this._buildGraph();
         const isBars = this.variant !== 'rings' && this.variant !== 'compact';
+        const isStacked = this.variant === 'stackedRings';
         const box = makeBox(isBars, {
-            style_class: isBars ? 'wm-system' : 'wm-system wm-system-columns',
+            style_class: isBars && !isStacked ? 'wm-system' : 'wm-system wm-system-columns',
             x_expand: true,
             y_expand: true,
-            y_align: isBars ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
+            y_align: isBars && !isStacked ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.FILL,
         });
         const build = {
             rings: (parent, title) => this._buildRing(parent, title),
+            stackedRings: (parent, title) => this._buildInnerRing(parent, title),
             compact: (parent, title) => this._buildFigure(parent, title),
             gauges: (parent, title) => this._buildGauge(parent, title),
         }[this.variant] ?? ((parent, title) => this._buildRow(parent, title));
@@ -102,6 +106,39 @@ export class SystemWidget extends BaseWidget {
         column.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
         column.add_child(row.value);
         parent.add_child(column);
+        return row;
+    }
+
+    /**
+     * Anillo con el nombre y el porcentaje superpuestos en el centro, para
+     * apilarlos en columna.
+     *
+     * @param {St.BoxLayout} parent
+     * @param {string} title
+     * @returns {{value: St.Label, ring: St.DrawingArea, fraction: number}}
+     */
+    _buildInnerRing(parent, title) {
+        const cell = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
+        const row = {value: null, ring: null, fraction: 0};
+        row.ring = createDrawingArea((cr, width, height) => {
+            const lineWidth = Math.max(3, Math.min(width, height) * STACKED_RING_LINE_RATIO);
+            drawRing(cr, {
+                centerX: width / 2,
+                centerY: height / 2,
+                radius: Math.min(width, height) / 2 - lineWidth,
+                lineWidth,
+                fraction: row.fraction,
+                trackColor: this.theme.foregroundColor,
+                fillColor: this.theme.accentColor,
+            });
+        });
+        const center = makeBox(true, {x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+        center.add_child(new St.Label({text: title, style_class: 'wm-system-label', x_align: Clutter.ActorAlign.CENTER}));
+        row.value = new St.Label({text: '--', style_class: 'wm-system-value', x_align: Clutter.ActorAlign.CENTER});
+        center.add_child(row.value);
+        cell.add_child(row.ring);
+        cell.add_child(center);
+        parent.add_child(cell);
         return row;
     }
 
