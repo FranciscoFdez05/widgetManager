@@ -15,6 +15,7 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
+import {_, N_} from '../../core/i18n.js';
 import {fitGridColumns, groupByCategory, searchApps, sortApps} from '../../core/appMenuModel.js';
 import {makeBox, makeScrollView} from '../compat.js';
 import {
@@ -36,23 +37,23 @@ const TILE_PADDING = 28;
  * Entradas fijas de la lista de categorias, antes de las de freedesktop.
  */
 const SPECIAL_CATEGORIES = Object.freeze({
-    favorites: {label: 'Favoritos', icons: ['starred-symbolic', 'emblem-favorite-symbolic']},
-    recent: {label: 'Mas usadas', icons: ['document-open-recent-symbolic']},
-    all: {label: 'Todas', icons: ['view-app-grid-symbolic']},
+    favorites: {label: N_('Favoritos'), icons: ['starred-symbolic', 'emblem-favorite-symbolic']},
+    recent: {label: N_('Mas usadas'), icons: ['document-open-recent-symbolic']},
+    all: {label: N_('Todas'), icons: ['view-app-grid-symbolic']},
 });
 
 /** Pestanas del diseno `tabs`, abajo; la primera vista es la de aplicaciones. */
 const TABS = Object.freeze([
-    {id: 'favorites', label: 'Favoritos', icon: 'starred-symbolic'},
-    {id: 'apps', label: 'Aplicaciones', icon: 'view-app-grid-symbolic'},
-    {id: 'places', label: 'Lugares', icon: 'folder-symbolic'},
-    {id: 'recent', label: 'Recientes', icon: 'document-open-recent-symbolic'},
-    {id: 'session', label: 'Salir', icon: 'system-shutdown-symbolic'},
+    {id: 'favorites', label: N_('Favoritos'), icon: 'starred-symbolic'},
+    {id: 'apps', label: N_('Aplicaciones'), icon: 'view-app-grid-symbolic'},
+    {id: 'places', label: N_('Lugares'), icon: 'folder-symbolic'},
+    {id: 'recent', label: N_('Recientes'), icon: 'document-open-recent-symbolic'},
+    {id: 'session', label: N_('Salir'), icon: 'system-shutdown-symbolic'},
 ]);
 const DEFAULT_TAB = 'apps';
 
 /** Primera entrada de las categorias por carpetas: todas las aplicaciones. */
-const FOLDERS_HOME = Object.freeze({id: 'all', label: 'Inicio', icons: ['user-home-symbolic', 'go-home-symbolic']});
+const FOLDERS_HOME = Object.freeze({id: 'all', label: N_('Inicio'), icons: ['user-home-symbolic', 'go-home-symbolic']});
 
 /**
  * @typedef {object} MenuOptions
@@ -286,7 +287,7 @@ class MenuLayout {
     _buildSearch() {
         const entry = new St.Entry({
             style_class: 'wm-app-menu-search',
-            hint_text: 'Buscar aplicaciones...',
+            hint_text: _('Buscar aplicaciones...'),
             can_focus: true,
             x_expand: true,
             primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', style_class: 'wm-app-menu-search-icon'}),
@@ -304,7 +305,7 @@ class MenuLayout {
         this._results = searchApps(this._apps, query);
         this._showResults(query.trim().length > 0);
         if (this._resultsView.visible)
-            this._fillRows(this._results, this._resultsBox, 'Sin resultados');
+            this._fillRows(this._results, this._resultsBox, _('Sin resultados'));
     }
 
     /**
@@ -415,8 +416,8 @@ class ComposedLayout extends MenuLayout {
         const bar = makeBox(false, {style_class: 'wm-app-menu-toggle-bar'});
         bar.add_child(new St.Widget({x_expand: true}));
         this._modeButtons = new Map([
-            ['grid', iconButton('view-grid-symbolic', 'Rejilla', () => this._setMode('grid'))],
-            ['categories', iconButton('view-list-symbolic', 'Categorias', () => this._setMode('categories'))],
+            ['grid', iconButton('view-grid-symbolic', _('Rejilla'), () => this._setMode('grid'))],
+            ['categories', iconButton('view-list-symbolic', _('Categorias'), () => this._setMode('categories'))],
         ]);
         this._modeButtons.forEach(button => bar.add_child(button));
         return bar;
@@ -427,11 +428,11 @@ class ComposedLayout extends MenuLayout {
         const bar = makeBox(false, {style_class: 'wm-app-menu-tabs'});
         this._tabButtons = new Map();
         for (const tab of TABS) {
-            const button = activatableButton(stackedContent(new St.Icon({icon_name: tab.icon, icon_size: 16}), tab.label), 'wm-app-menu-tab', () => {
+            const button = activatableButton(stackedContent(new St.Icon({icon_name: tab.icon, icon_size: 16}), _(tab.label)), 'wm-app-menu-tab', () => {
                 this._tab = tab.id;
                 this._drillId = null;
                 this._render();
-            }, tab.label);
+            }, _(tab.label));
             this._tabButtons.set(tab.id, button);
             bar.add_child(button);
         }
@@ -489,16 +490,16 @@ class ComposedLayout extends MenuLayout {
         if (this._spec.categories?.source === 'folders') {
             const {folders} = this._catalog.appFolders();
             return [
-                {...FOLDERS_HOME, apps: sortApps(this._apps)},
+                {...FOLDERS_HOME, label: _(FOLDERS_HOME.label), apps: sortApps(this._apps)},
                 ...folders.map(folder => ({id: `folder:${folder.id}`, label: folder.name, icons: ['folder-symbolic'], apps: folder.apps})),
             ];
         }
-        const special = id => ({id, ...SPECIAL_CATEGORIES[id]});
+        const special = id => ({id, ...SPECIAL_CATEGORIES[id], label: _(SPECIAL_CATEGORIES[id].label)});
         const list = [{...special('favorites'), apps: this._catalog.favorites()}];
         if (this._options.showRecent)
             list.push({...special('recent'), apps: this._catalog.mostUsed(MOST_USED_LIMIT)});
         list.push({...special('all'), apps: sortApps(this._apps)});
-        return list.concat(groupByCategory(this._apps));
+        return list.concat(groupByCategory(this._apps).map(category => ({...category, label: _(category.label)})));
     }
 
     /**
@@ -556,8 +557,8 @@ class ComposedLayout extends MenuLayout {
     _renderDrill() {
         const open = this._categories.find(category => category.id === this._drillId);
         if (open) {
-            this._contentBox.add_child(this._sectionHeader(open.label, 'Volver', () => this._drill(null)));
-            this._addRows(open.apps, 'No hay aplicaciones');
+            this._contentBox.add_child(this._sectionHeader(open.label, _('Volver'), () => this._drill(null)));
+            this._addRows(open.apps, _('No hay aplicaciones'));
             return;
         }
         const iconSize = this._options.listIconSize;
@@ -574,15 +575,15 @@ class ComposedLayout extends MenuLayout {
         const apps = this._categories.find(item => item.id === this._selectedId)?.apps ?? [];
         // En el modo categorias del conmutador la lista se lee mejor que la rejilla.
         if (this._spec.main === 'grid' && !this._spec.viewToggle)
-            this._addGrid(apps, 'No hay aplicaciones');
+            this._addGrid(apps, _('No hay aplicaciones'));
         else
-            this._addRows(apps, 'No hay aplicaciones');
+            this._addRows(apps, _('No hay aplicaciones'));
     }
 
     _renderMain() {
         switch (this._spec.main) {
         case 'grid':
-            this._addGrid(sortApps(this._apps), 'No hay aplicaciones');
+            this._addGrid(sortApps(this._apps), _('No hay aplicaciones'));
             break;
         case 'home':
             this._renderHome(true);
@@ -600,7 +601,7 @@ class ComposedLayout extends MenuLayout {
             this._renderTab();
             break;
         default:
-            this._addRows(sortApps(this._apps), 'No hay aplicaciones');
+            this._addRows(sortApps(this._apps), _('No hay aplicaciones'));
         }
     }
 
@@ -611,16 +612,16 @@ class ComposedLayout extends MenuLayout {
      */
     _renderHome(withRecent) {
         if (this._homeView === 'all') {
-            this._contentBox.add_child(this._sectionHeader('Todas las aplicaciones', 'Volver', () => this._showHome('home')));
-            this._addRows(sortApps(this._apps), 'No hay aplicaciones');
+            this._contentBox.add_child(this._sectionHeader(_('Todas las aplicaciones'), _('Volver'), () => this._showHome('home')));
+            this._addRows(sortApps(this._apps), _('No hay aplicaciones'));
             return;
         }
-        this._contentBox.add_child(this._sectionHeader('Ancladas', 'Todas las aplicaciones', () => this._showHome('all')));
-        this._addGrid(this._catalog.favorites(), 'Anade favoritos desde el dock');
+        this._contentBox.add_child(this._sectionHeader(_('Ancladas'), _('Todas las aplicaciones'), () => this._showHome('all')));
+        this._addGrid(this._catalog.favorites(), _('Anade favoritos desde el dock'));
 
         if (withRecent && this._options.showRecent) {
-            this._contentBox.add_child(sectionTitle('Mas usadas'));
-            this._addTwoColumns(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
+            this._contentBox.add_child(sectionTitle(_('Mas usadas')));
+            this._addTwoColumns(this._catalog.mostUsed(MOST_USED_LIMIT), _('Todavia no hay datos de uso'));
         }
     }
 
@@ -633,10 +634,10 @@ class ComposedLayout extends MenuLayout {
     }
 
     _renderSections() {
-        const sections = [['Favoritos', this._catalog.favorites()]];
+        const sections = [[_('Favoritos'), this._catalog.favorites()]];
         if (this._options.showRecent)
-            sections.push(['Mas usadas', this._catalog.mostUsed(MOST_USED_LIMIT)]);
-        sections.push(['Todas', sortApps(this._apps)]);
+            sections.push([_('Mas usadas'), this._catalog.mostUsed(MOST_USED_LIMIT)]);
+        sections.push([_('Todas'), sortApps(this._apps)]);
 
         for (const [title, records] of sections) {
             if (records.length === 0)
@@ -648,11 +649,11 @@ class ComposedLayout extends MenuLayout {
 
     /** Lista completa a la izquierda y mosaico de ancladas a la derecha. */
     _renderTiles() {
-        this._addRows(sortApps(this._apps), 'No hay aplicaciones');
-        this._tilesBox.add_child(sectionTitle('Ancladas'));
+        this._addRows(sortApps(this._apps), _('No hay aplicaciones'));
+        this._tilesBox.add_child(sectionTitle(_('Ancladas')));
         const favorites = this._catalog.favorites();
         if (favorites.length === 0)
-            this._tilesBox.add_child(emptyLabel('Anade favoritos desde el dock'));
+            this._tilesBox.add_child(emptyLabel(_('Anade favoritos desde el dock')));
         else
             this._tilesBox.add_child(this._grid(favorites));
     }
@@ -668,7 +669,7 @@ class ComposedLayout extends MenuLayout {
                 this._contentBox.add_child(iconRow(place.icon, place.label, iconSize, () => this._openPlace(place)));
             break;
         case 'recent':
-            this._addRows(this._catalog.mostUsed(MOST_USED_LIMIT), 'Todavia no hay datos de uso');
+            this._addRows(this._catalog.mostUsed(MOST_USED_LIMIT), _('Todavia no hay datos de uso'));
             break;
         case 'session':
             for (const action of sessionActions()) {
@@ -679,7 +680,7 @@ class ComposedLayout extends MenuLayout {
             }
             break;
         default:
-            this._addGrid(this._catalog.favorites(), 'Anade favoritos desde el dock');
+            this._addGrid(this._catalog.favorites(), _('Anade favoritos desde el dock'));
         }
     }
 

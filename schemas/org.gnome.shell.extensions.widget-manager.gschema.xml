@@ -60,7 +60,32 @@
       <summary>Perfiles de disposicion guardados, en JSON {nombre: disposicion}</summary>
     </key>
 
+    <key name="active-monitor-index" type="i">
+      <default>0</default>
+      <summary>Monitor principal de los widgets ya resuelto (lo escribe la extension; solo lectura para prefs)</summary>
+    </key>
+    <key name="active-profile" type="s">
+      <default>''</default>
+      <summary>Ultimo perfil cargado; el cambio automatico guarda en el la disposicion antes de pasar a otro</summary>
+    </key>
+    <key name="profile-rules" type="s">
+      <default>'[]'</default>
+      <summary>Reglas de cambio automatico de perfil, en JSON</summary>
+    </key>
+    <key name="applied-rule" type="s">
+      <default>''</default>
+      <summary>Ultima regla aplicada (lo escribe la extension)</summary>
+    </key>
+
     <!-- Apariencia -->
+    <key name="theme-mode" type="s">
+      <choices>
+        <choice value="manual"/>
+        <choice value="auto"/>
+      </choices>
+      <default>'manual'</default>
+      <summary>Colores de las tarjetas: elegidos a mano o segun el estilo y el acento de GNOME</summary>
+    </key>
     <key name="card-color" type="s">
       <default>'#1e1e22'</default>
       <summary>Color de fondo de las tarjetas</summary>

@@ -1,18 +1,23 @@
 /**
- * Widget de calendario con cinco modelos: mes completo con el dia actual
+ * Widget de calendario con seis modelos: mes completo con el dia actual
  * resaltado, dia destacado (numero grande con dia de la semana y mes),
- * semana actual en una fila, progreso del ano (dia del ano y barra) y
- * proximos dias (hoy y los siguientes, uno por fila).
+ * semana actual en una fila, progreso del ano (dia del ano y barra),
+ * proximos dias (hoy y los siguientes, uno por fila) y agenda (proximos
+ * eventos de los calendarios de GNOME).
  */
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {buildMonthMatrix, weekdayOrder} from '../core/calendarModel.js';
+import {calendarDays} from '../core/countdownModel.js';
+import {_} from '../core/i18n.js';
 import {yearProgress} from '../core/widgetGraphics.js';
-import {makeBox} from '../shell/compat.js';
+import {CalendarEvents} from '../shell/calendarEvents.js';
+import {makeBox, makeScrollView} from '../shell/compat.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
 import {BaseWidget} from './baseWidget.js';
 
@@ -25,6 +30,8 @@ const WEEKEND_DAYS = new Set([0, 6]);
 const DAY_FONT_RATIO = 0.45;
 const YEAR_FONT_RATIO = 0.22;
 const STRIP_DAYS = 4;
+const AGENDA_DAYS = 7;
+const MAX_AGENDA_EVENTS = 20;
 
 export class CalendarWidget extends BaseWidget {
     /** @returns {St.BoxLayout} */
@@ -52,6 +59,8 @@ export class CalendarWidget extends BaseWidget {
 
     start() {
         this._renderedDate = null;
+        if (this.variant === 'agenda')
+            this._events = new CalendarEvents(() => this._renderAgenda());
         this._refresh();
         this.addInterval(CHECK_DATE_SECONDS, () => {
             this._refresh();
@@ -68,7 +77,8 @@ export class CalendarWidget extends BaseWidget {
     _refresh() {
         const now = GLib.DateTime.new_now_local();
         const key = now.format('%F');
-        if (key === this._renderedDate)
+        // La agenda tambien cambia durante el dia, al terminar cada evento.
+        if (key === this._renderedDate && this.variant !== 'agenda')
             return;
         this._renderedDate = key;
         this._render(now);
@@ -86,6 +96,8 @@ export class CalendarWidget extends BaseWidget {
             this._renderYear(now);
         else if (this.variant === 'strip')
             this._renderStrip(now);
+        else if (this.variant === 'agenda')
+            this._renderAgenda();
         else
             this._renderMonth(now);
     }
@@ -112,6 +124,74 @@ export class CalendarWidget extends BaseWidget {
         }));
     }
 
+    /** Eventos de los proximos dias. */
+    _renderAgenda() {
+        const now = new Date();
+        const until = new Date(now.getFullYear(), now.getMonth(), now.getDate() + AGENDA_DAYS);
+        const events = this._events.read(now, until).slice(0, MAX_AGENDA_EVENTS);
+        // Se comprueba cada minuto: sin cambios no se toca nada, para no
+        // perder el desplazamiento de la lista.
+        const signature = JSON.stringify([now.toDateString(), events]);
+        if (signature === this._agendaSignature)
+            return;
+        this._agendaSignature = signature;
+
+        this._title.text = _('Agenda');
+        this._grid.destroy_all_children();
+        if (events.length === 0) {
+            this._grid.add_child(new St.Label({
+                text: this._events.available ? _('Sin eventos en los proximos dias') : _('Agenda no disponible'),
+                style_class: 'wm-body',
+            }));
+            return;
+        }
+        const list = makeBox(true, {x_expand: true});
+        events.forEach(event => list.add_child(this._buildAgendaRow(event, now)));
+        this._grid.add_child(makeScrollView(list, {x_expand: true, y_expand: true}));
+    }
+
+    /**
+     * @param {import('../shell/calendarEvents.js').AgendaEvent} event
+     * @param {Date} now
+     * @returns {St.BoxLayout}
+     */
+    _buildAgendaRow(event, now) {
+        const row = makeBox(false, {style_class: 'wm-agenda-row', x_expand: true});
+        row.add_child(new St.Widget({
+            style_class: 'wm-agenda-mark',
+            style: `background-color: ${this.theme.accentColor};`,
+        }));
+        const texts = makeBox(true, {x_expand: true});
+        const title = new St.Label({text: event.title || _('Sin titulo'), style_class: 'wm-agenda-title', x_expand: true});
+        title.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        texts.add_child(title);
+        texts.add_child(new St.Label({text: this._agendaWhen(event, now), style_class: 'wm-soft'}));
+        row.add_child(texts);
+        return row;
+    }
+
+    /**
+     * @param {import('../shell/calendarEvents.js').AgendaEvent} event
+     * @param {Date} now
+     * @returns {string} Dia y hora; sin hora si dura dias completos.
+     */
+    _agendaWhen({start, end}, now) {
+        const toDateTime = date => GLib.DateTime.new_from_unix_local(Math.floor(date.getTime() / 1000));
+        const offset = calendarDays(now, start);
+        const day = offset <= 0 ? _('Hoy') : offset === 1 ? _('Manana') : toDateTime(start).format('%A %e');
+        const isMidnight = date => date.getHours() === 0 && date.getMinutes() === 0;
+        if (isMidnight(start) && isMidnight(end) && end > start)
+            return day;
+        const format = this.settings.get_boolean('clock-24h') ? '%H:%M' : '%I:%M %p';
+        return `${day}, ${toDateTime(start).format(format)} - ${toDateTime(end).format(format)}`;
+    }
+
+    destroy() {
+        this._events?.destroy();
+        this._events = null;
+        super.destroy();
+    }
+
     /**
      * Dia del ano en grande, barra con lo transcurrido y semana ISO.
      *
@@ -131,7 +211,7 @@ export class CalendarWidget extends BaseWidget {
             y_align: Clutter.ActorAlign.END,
         }));
         this._grid.add_child(new St.Label({
-            text: `dia de ${progress.daysInYear} - semana ${now.get_week_of_year()}`,
+            text: _`dia de ${progress.daysInYear} - semana ${now.get_week_of_year()}`,
             style_class: 'wm-calendar-weekday',
         }));
 
@@ -149,7 +229,7 @@ export class CalendarWidget extends BaseWidget {
         }));
         this._grid.add_child(track);
         this._grid.add_child(new St.Label({
-            text: `${Math.floor(progress.fraction * 100)} % del ano`,
+            text: _`${Math.floor(progress.fraction * 100)} % del ano`,
             style_class: 'wm-calendar-weekday',
             x_align: Clutter.ActorAlign.END,
         }));
@@ -178,7 +258,7 @@ export class CalendarWidget extends BaseWidget {
                 y_align: Clutter.ActorAlign.CENTER,
             }));
             row.add_child(new St.Label({
-                text: isToday ? 'Hoy' : date.format('%A'),
+                text: isToday ? _('Hoy') : date.format('%A'),
                 style_class: 'wm-calendar-strip-name',
                 x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,

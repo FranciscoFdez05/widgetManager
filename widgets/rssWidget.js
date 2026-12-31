@@ -12,6 +12,7 @@ import Clutter from 'gi://Clutter';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {_} from '../core/i18n.js';
 import {formatAge, mergeFeedItems, parseFeed, parseFeedList} from '../core/rssParser.js';
 import {nextIndex} from '../core/widgetGraphics.js';
 import {makeBox} from '../shell/compat.js';
@@ -41,7 +42,7 @@ export class RssWidget extends BaseWidget {
     buildContent() {
         const root = makeBox(true, {style_class: 'wm-rss', x_expand: true, y_expand: true});
         root.add_child(new St.Label({
-            text: this.config.title || 'Noticias',
+            text: _(this.config.title || 'Noticias'),
             style_class: 'wm-rss-title',
             style: `color: ${this.theme.accentColor};`,
         }));
@@ -53,7 +54,7 @@ export class RssWidget extends BaseWidget {
     start() {
         this._feeds = parseFeedList(this.config.feeds);
         if (this._feeds.length === 0) {
-            this._showMessage('Anade feeds en Preferencias > Widgets');
+            this._showMessage(_('Anade feeds en Preferencias > Widgets'));
             return;
         }
         this._load();
@@ -85,7 +86,7 @@ export class RssWidget extends BaseWidget {
             this._render(mergeFeedItems(lists, Number(this.config.maxItems) || 6));
             this._scheduleNext(Math.max(5, Number(this.config.refreshMinutes) || 30) * 60);
         }, error => {
-            this._showMessage('No se pudieron cargar las noticias');
+            this._showMessage(_('No se pudieron cargar las noticias'));
             console.warn(`[widget-manager] RSS: ${error.message}`);
             this._scheduleNext(RETRY_SECONDS);
         });

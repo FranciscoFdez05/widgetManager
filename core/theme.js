@@ -51,18 +51,61 @@ export function sanitizeFontFamily(family) {
     return (family ?? '').replace(/[^\p{L}\p{N} _-]/gu, '').trim();
 }
 
+/** Valor de `theme-mode` que sigue el estilo de GNOME. */
+export const THEME_MODE_AUTO = 'auto';
+
+/** Fondo y texto de las tarjetas segun el estilo claro u oscuro del sistema. */
+const SCHEME_COLORS = Object.freeze({
+    light: Object.freeze({cardColor: '#fafafa', foregroundColor: '#1e1e22'}),
+    dark: Object.freeze({cardColor: '#1e1e22', foregroundColor: '#ffffff'}),
+});
+
+/** Colores de acento de GNOME 47 y posteriores (los de libadwaita). */
+const GNOME_ACCENTS = Object.freeze({
+    blue: '#3584e4',
+    teal: '#2190a4',
+    green: '#3a944a',
+    yellow: '#c88800',
+    orange: '#ed5b00',
+    red: '#e62d42',
+    pink: '#d56199',
+    purple: '#9141ac',
+    slate: '#6f8396',
+});
+
+/**
+ * @typedef {object} InterfaceStyle
+ * @property {boolean} dark
+ * @property {string | null} accent - Nombre del acento de GNOME; null antes de GNOME 47.
+ */
+
+/**
+ * Colores que pone el sistema en el modo automatico.
+ *
+ * @param {InterfaceStyle} style
+ * @returns {Partial<Theme>} Sin `accentColor` si el sistema no tiene acento.
+ */
+export function systemColors({dark, accent}) {
+    const accentColor = GNOME_ACCENTS[accent];
+    return {...(dark ? SCHEME_COLORS.dark : SCHEME_COLORS.light), ...(accentColor ? {accentColor} : {})};
+}
+
 /**
  * Lee el tema global de la extension.
  *
  * @param {object} settings - Gio.Settings (o doble con get_string/get_double/get_int).
+ * @param {InterfaceStyle | null} [interfaceStyle] - Estilo de GNOME; solo se
+ *   usa si `theme-mode` es automatico.
  * @returns {Theme}
  */
-export function readTheme(settings) {
+export function readTheme(settings, interfaceStyle = null) {
+    const isAuto = interfaceStyle !== null && settings.get_string('theme-mode') === THEME_MODE_AUTO;
     return {
         cardColor: normalizeHex(settings.get_string('card-color'), '#1e1e22'),
         cardOpacity: settings.get_double('card-opacity'),
         foregroundColor: normalizeHex(settings.get_string('foreground-color'), '#ffffff'),
         accentColor: normalizeHex(settings.get_string('accent-color'), '#e0609a'),
+        ...(isAuto ? systemColors(interfaceStyle) : {}),
         cornerRadius: settings.get_int('corner-radius'),
         fontFamily: sanitizeFontFamily(settings.get_string('font-family')),
     };

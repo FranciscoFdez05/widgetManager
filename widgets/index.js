@@ -4,15 +4,20 @@
  * `core/widgetCatalog.js`.
  */
 
+import {BatteryWidget} from './batteryWidget.js';
 import {CalendarWidget} from './calendarWidget.js';
 import {ClockWidget} from './clockWidget.js';
+import {CommandWidget} from './commandWidget.js';
+import {CountdownWidget} from './countdownWidget.js';
 import {GithubWidget} from './githubWidget.js';
 import {MediaWidget} from './mediaWidget.js';
 import {NotesWidget} from './notesWidget.js';
+import {PhotosWidget} from './photosWidget.js';
 import {PomodoroWidget} from './pomodoroWidget.js';
 import {RssWidget} from './rssWidget.js';
 import {SolarWidget} from './solarWidget.js';
 import {SystemWidget} from './systemWidget.js';
+import {TasksWidget} from './tasksWidget.js';
 import {WeatherWidget} from './weatherWidget.js';
 import {WorldClockWidget} from './worldClockWidget.js';
 
@@ -28,6 +33,11 @@ const WIDGET_CLASSES = new Map([
     ['github', GithubWidget],
     ['pomodoro', PomodoroWidget],
     ['worldClock', WorldClockWidget],
+    ['tasks', TasksWidget],
+    ['battery', BatteryWidget],
+    ['countdown', CountdownWidget],
+    ['photos', PhotosWidget],
+    ['command', CommandWidget],
 ]);
 
 /** Error de dominio para tipos sin implementacion registrada. */

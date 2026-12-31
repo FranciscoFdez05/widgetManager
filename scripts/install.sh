@@ -176,7 +176,8 @@ pack_extension() {
     require gnome-extensions "paquete gnome-shell"
     mkdir -p -- "$ROOT/dist"
     gnome-extensions pack "$ROOT" --force --out-dir="$ROOT/dist" \
-        --extra-source=core --extra-source=shell --extra-source=widgets --extra-source=prefs
+        --extra-source=core --extra-source=shell --extra-source=widgets --extra-source=prefs \
+        --extra-source=LICENSE
     echo "Paquete creado en $ROOT/dist"
 }
 

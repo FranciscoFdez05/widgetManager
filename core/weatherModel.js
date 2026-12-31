@@ -3,6 +3,8 @@
  * Construye las URL y transforma las respuestas. Modulo puro.
  */
 
+import {_} from './i18n.js';
+
 export const FORECAST_ENDPOINT = 'https://api.open-meteo.com/v1/forecast';
 export const GEOCODING_ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
 /** Pagina web de prevision (yr.no) que acepta coordenadas sin necesitar id de ciudad. */
@@ -30,8 +32,8 @@ const CODE_INDEX = new Map(WEATHER_GROUPS.flatMap(group => group[0].map(code => 
 export function weatherCodeInfo(code, isDay) {
     const group = CODE_INDEX.get(code);
     if (!group)
-        return {icon: 'weather-severe-alert-symbolic', label: 'Desconocido'};
-    return {icon: isDay ? group[1] : group[2], label: group[3]};
+        return {icon: 'weather-severe-alert-symbolic', label: _('Desconocido')};
+    return {icon: isDay ? group[1] : group[2], label: _(group[3])};
 }
 
 /**

@@ -11,6 +11,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {_, N_} from '../core/i18n.js';
 import {
     DOCK_INFO_INDICATORS, HIDDEN_SIDE, indicatorSide, normalizeSides, setIndicatorSide,
 } from '../core/dockInfoModel.js';
@@ -26,100 +27,100 @@ import {choiceRow, colorRow, entryRow, group, navigationRow, spinRow, switchRow}
  */
 const DOCK_GROUPS = Object.freeze([
     {
-        title: 'Posicion y tamano',
+        title: N_('Posicion y tamano'),
         iconName: 'view-fullscreen-symbolic',
-        subtitle: 'Lugar en la pantalla, estilo, tamano de los iconos y monitores',
+        subtitle: N_('Lugar en la pantalla, estilo, tamano de los iconos y monitores'),
         rows: [
-            {key: 'dock-position', title: 'Posicion en la pantalla'},
-            {key: 'extend-height', title: 'Estilo', preset: 'dockStyle',
-                subtitle: 'Pegado ocupa todo el borde; en bloque queda centrado con esquinas redondeadas'},
-            {key: 'dash-max-icon-size', title: 'Tamano maximo de los iconos', range: {lower: 16, upper: 128, step: 2}},
-            {key: 'icon-size-fixed', title: 'Tamano de icono fijo', subtitle: 'No reducir los iconos cuando no caben'},
-            {key: 'height-fraction', title: 'Longitud maxima', subtitle: 'Fraccion del borde (0-1)',
+            {key: 'dock-position', title: N_('Posicion en la pantalla')},
+            {key: 'extend-height', title: N_('Estilo'), preset: 'dockStyle',
+                subtitle: N_('Pegado ocupa todo el borde; en bloque queda centrado con esquinas redondeadas')},
+            {key: 'dash-max-icon-size', title: N_('Tamano maximo de los iconos'), range: {lower: 16, upper: 128, step: 2}},
+            {key: 'icon-size-fixed', title: N_('Tamano de icono fijo'), subtitle: N_('No reducir los iconos cuando no caben')},
+            {key: 'height-fraction', title: N_('Longitud maxima'), subtitle: N_('Fraccion del borde (0-1)'),
                 range: {lower: 0.1, upper: 1, step: 0.05, digits: 2}},
-            {key: 'multi-monitor', title: 'Mostrar en todos los monitores'},
+            {key: 'multi-monitor', title: N_('Mostrar en todos los monitores')},
         ],
     },
     {
-        title: 'Comportamiento',
+        title: N_('Comportamiento'),
         iconName: 'preferences-system-symbolic',
-        subtitle: 'Ocultacion automatica, retardos y acciones al hacer clic',
+        subtitle: N_('Ocultacion automatica, retardos y acciones al hacer clic'),
         rows: [
-            {key: 'dock-fixed', title: 'Siempre visible', subtitle: 'Desactivalo para que se oculte automaticamente'},
-            {key: 'autohide', title: 'Ocultar automaticamente'},
-            {key: 'autohide-in-fullscreen', title: 'Ocultar en pantalla completa'},
-            {key: 'intellihide', title: 'Ocultar solo si una ventana lo tapa'},
-            {key: 'intellihide-mode', title: 'Ventanas que lo ocultan'},
-            {key: 'require-pressure-to-show', title: 'Empujar el borde para mostrarlo'},
-            {key: 'pressure-threshold', title: 'Presion necesaria', range: {lower: 0, upper: 1000, step: 10}},
-            {key: 'show-delay', title: 'Retardo al mostrar (s)', range: {lower: 0, upper: 2, step: 0.05, digits: 2}},
-            {key: 'hide-delay', title: 'Retardo al ocultar (s)', range: {lower: 0, upper: 2, step: 0.05, digits: 2}},
-            {key: 'animation-time', title: 'Duracion de la animacion (s)',
+            {key: 'dock-fixed', title: N_('Siempre visible'), subtitle: N_('Desactivalo para que se oculte automaticamente')},
+            {key: 'autohide', title: N_('Ocultar automaticamente')},
+            {key: 'autohide-in-fullscreen', title: N_('Ocultar en pantalla completa')},
+            {key: 'intellihide', title: N_('Ocultar solo si una ventana lo tapa')},
+            {key: 'intellihide-mode', title: N_('Ventanas que lo ocultan')},
+            {key: 'require-pressure-to-show', title: N_('Empujar el borde para mostrarlo')},
+            {key: 'pressure-threshold', title: N_('Presion necesaria'), range: {lower: 0, upper: 1000, step: 10}},
+            {key: 'show-delay', title: N_('Retardo al mostrar (s)'), range: {lower: 0, upper: 2, step: 0.05, digits: 2}},
+            {key: 'hide-delay', title: N_('Retardo al ocultar (s)'), range: {lower: 0, upper: 2, step: 0.05, digits: 2}},
+            {key: 'animation-time', title: N_('Duracion de la animacion (s)'),
                 range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
-            {key: 'click-action', title: 'Al hacer clic en una aplicacion'},
-            {key: 'scroll-action', title: 'Al girar la rueda sobre una aplicacion'},
-            {key: 'show-windows-preview', title: 'Vista previa de ventanas'},
-            {key: 'isolate-workspaces', title: 'Solo aplicaciones del espacio de trabajo actual'},
-            {key: 'isolate-monitors', title: 'Solo aplicaciones del monitor actual'},
+            {key: 'click-action', title: N_('Al hacer clic en una aplicacion')},
+            {key: 'scroll-action', title: N_('Al girar la rueda sobre una aplicacion')},
+            {key: 'show-windows-preview', title: N_('Vista previa de ventanas')},
+            {key: 'isolate-workspaces', title: N_('Solo aplicaciones del espacio de trabajo actual')},
+            {key: 'isolate-monitors', title: N_('Solo aplicaciones del monitor actual')},
         ],
     },
     {
-        title: 'Apariencia',
+        title: N_('Apariencia'),
         iconName: 'applications-graphics-symbolic',
-        subtitle: 'Transparencia, color de fondo e indicadores',
+        subtitle: N_('Transparencia, color de fondo e indicadores'),
         rows: [
-            {key: 'apply-custom-theme', title: 'Usar el estilo integrado del tema',
-                subtitle: 'Si esta activo, se ignoran la transparencia y el color de abajo'},
-            {key: 'custom-theme-shrink', title: 'Dock compacto', subtitle: 'Reduce el relleno alrededor de los iconos'},
-            {key: 'force-straight-corner', title: 'Esquinas rectas'},
-            {key: 'transparency-mode', title: 'Modo de transparencia'},
-            {key: 'background-opacity', title: 'Opacidad del fondo', range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
-            {key: 'customize-alphas', title: 'Ajustar la opacidad dinamica',
-                subtitle: 'Con el modo dinamico: opacidad sin ventanas cerca y con ventanas'},
-            {key: 'min-alpha', title: 'Opacidad minima', range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
-            {key: 'max-alpha', title: 'Opacidad maxima', range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
-            {key: 'custom-background-color', title: 'Usar color de fondo propio'},
-            {key: 'background-color', title: 'Color de fondo', color: true},
-            {key: 'running-indicator-style', title: 'Indicador de aplicaciones abiertas'},
-            {key: 'running-indicator-dominant-color', title: 'Indicador con el color del icono'},
-            {key: 'unity-backlit-items', title: 'Iluminar el fondo de los iconos', subtitle: 'Con el color de cada aplicacion'},
+            {key: 'apply-custom-theme', title: N_('Usar el estilo integrado del tema'),
+                subtitle: N_('Si esta activo, se ignoran la transparencia y el color de abajo')},
+            {key: 'custom-theme-shrink', title: N_('Dock compacto'), subtitle: N_('Reduce el relleno alrededor de los iconos')},
+            {key: 'force-straight-corner', title: N_('Esquinas rectas')},
+            {key: 'transparency-mode', title: N_('Modo de transparencia')},
+            {key: 'background-opacity', title: N_('Opacidad del fondo'), range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
+            {key: 'customize-alphas', title: N_('Ajustar la opacidad dinamica'),
+                subtitle: N_('Con el modo dinamico: opacidad sin ventanas cerca y con ventanas')},
+            {key: 'min-alpha', title: N_('Opacidad minima'), range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
+            {key: 'max-alpha', title: N_('Opacidad maxima'), range: {lower: 0, upper: 1, step: 0.05, digits: 2}},
+            {key: 'custom-background-color', title: N_('Usar color de fondo propio')},
+            {key: 'background-color', title: N_('Color de fondo'), color: true},
+            {key: 'running-indicator-style', title: N_('Indicador de aplicaciones abiertas')},
+            {key: 'running-indicator-dominant-color', title: N_('Indicador con el color del icono')},
+            {key: 'unity-backlit-items', title: N_('Iluminar el fondo de los iconos'), subtitle: N_('Con el color de cada aplicacion')},
         ],
     },
     {
-        title: 'Contenido',
+        title: N_('Contenido'),
         iconName: 'view-app-grid-symbolic',
-        subtitle: 'Favoritas, abiertas, papelera, unidades y boton de aplicaciones',
+        subtitle: N_('Favoritas, abiertas, papelera, unidades y boton de aplicaciones'),
         rows: [
-            {key: 'show-favorites', title: 'Aplicaciones favoritas'},
-            {key: 'show-running', title: 'Aplicaciones abiertas'},
-            {key: 'show-trash', title: 'Papelera'},
-            {key: 'show-mounts', title: 'Unidades montadas'},
-            {key: 'show-show-apps-button', title: 'Boton de mostrar aplicaciones'},
-            {key: 'show-apps-at-top', title: 'Boton de aplicaciones al principio'},
-            {key: 'show-icons-emblems', title: 'Contadores y emblemas en los iconos'},
+            {key: 'show-favorites', title: N_('Aplicaciones favoritas')},
+            {key: 'show-running', title: N_('Aplicaciones abiertas')},
+            {key: 'show-trash', title: N_('Papelera')},
+            {key: 'show-mounts', title: N_('Unidades montadas')},
+            {key: 'show-show-apps-button', title: N_('Boton de mostrar aplicaciones')},
+            {key: 'show-apps-at-top', title: N_('Boton de aplicaciones al principio')},
+            {key: 'show-icons-emblems', title: N_('Contadores y emblemas en los iconos')},
         ],
     },
 ]);
 
 /** Traducciones de los valores de enumerado conocidos; el resto se humaniza. */
 const ENUM_LABELS = Object.freeze({
-    LEFT: 'Izquierda', RIGHT: 'Derecha', TOP: 'Arriba', BOTTOM: 'Abajo',
-    DEFAULT: 'Por defecto', FIXED: 'Fija', DYNAMIC: 'Dinamica', ADAPTIVE: 'Adaptativa', LEGACY: 'Clasica',
-    'skip': 'Nada', 'minimize': 'Minimizar', 'launch': 'Abrir otra ventana', 'cycle-windows': 'Alternar ventanas',
-    'minimize-or-overview': 'Minimizar o vista general', 'previews': 'Vista previa de ventanas',
-    'minimize-or-previews': 'Minimizar o vista previa', 'focus-or-previews': 'Enfocar o vista previa',
-    'focus-minimize-or-previews': 'Enfocar, minimizar o vista previa',
-    'focus-or-appspread': 'Enfocar o extender aplicacion', 'focus-minimize-or-appspread': 'Enfocar, minimizar o extender',
-    'quit': 'Cerrar', 'DOTS': 'Puntos', 'SQUARES': 'Cuadrados', 'DASHES': 'Guiones', 'SEGMENTED': 'Segmentado',
-    'SOLID': 'Solido', 'CILIORA': 'Ciliora', 'METRO': 'Metro', 'BINARY': 'Binario',
-    'do-nothing': 'Nada', 'switch-workspace': 'Cambiar de espacio de trabajo',
-    ALL_WINDOWS: 'Cualquier ventana', FOCUS_APPLICATION_WINDOWS: 'Ventanas de la aplicacion activa',
-    MAXIMIZED_WINDOWS: 'Ventanas maximizadas', ALWAYS_ON_TOP: 'Siempre encima',
+    LEFT: N_('Izquierda'), RIGHT: N_('Derecha'), TOP: N_('Arriba'), BOTTOM: N_('Abajo'),
+    DEFAULT: N_('Por defecto'), FIXED: N_('Fija'), DYNAMIC: N_('Dinamica'), ADAPTIVE: N_('Adaptativa'), LEGACY: N_('Clasica'),
+    'skip': N_('Nada'), 'minimize': N_('Minimizar'), 'launch': N_('Abrir otra ventana'), 'cycle-windows': N_('Alternar ventanas'),
+    'minimize-or-overview': N_('Minimizar o vista general'), 'previews': N_('Vista previa de ventanas'),
+    'minimize-or-previews': N_('Minimizar o vista previa'), 'focus-or-previews': N_('Enfocar o vista previa'),
+    'focus-minimize-or-previews': N_('Enfocar, minimizar o vista previa'),
+    'focus-or-appspread': N_('Enfocar o extender aplicacion'), 'focus-minimize-or-appspread': N_('Enfocar, minimizar o extender'),
+    'quit': N_('Cerrar'), 'DOTS': N_('Puntos'), 'SQUARES': N_('Cuadrados'), 'DASHES': N_('Guiones'), 'SEGMENTED': N_('Segmentado'),
+    'SOLID': N_('Solido'), 'CILIORA': N_('Ciliora'), 'METRO': N_('Metro'), 'BINARY': N_('Binario'),
+    'do-nothing': N_('Nada'), 'switch-workspace': N_('Cambiar de espacio de trabajo'),
+    ALL_WINDOWS: N_('Cualquier ventana'), FOCUS_APPLICATION_WINDOWS: N_('Ventanas de la aplicacion activa'),
+    MAXIMIZED_WINDOWS: N_('Ventanas maximizadas'), ALWAYS_ON_TOP: N_('Siempre encima'),
 });
 
 const DOCK_STYLE_CHOICES = [
-    ['docked', 'Pegado al borde'],
-    ['block', 'En bloque'],
+    ['docked', N_('Pegado al borde')],
+    ['block', N_('En bloque')],
 ];
 
 /**
@@ -167,7 +168,9 @@ function buildDockStyleRow(dock, title, subtitle) {
  * @returns {Adw.PreferencesRow | null} Null si la clave no existe o su tipo no esta soportado.
  */
 function buildDockRow(dock, definition) {
-    const {key, title, subtitle = '', range, color, preset} = definition;
+    const {key, range, color, preset} = definition;
+    const title = _(definition.title);
+    const subtitle = _(definition.subtitle ?? '');
     if (!dock.has(key))
         return null;
     if (preset === 'dockStyle')
@@ -210,17 +213,17 @@ function buildDockRow(dock, definition) {
 function imagePickerButton(settings, key) {
     const button = new Gtk.Button({
         icon_name: 'document-open-symbolic',
-        tooltip_text: 'Elegir una imagen',
+        tooltip_text: _('Elegir una imagen'),
         valign: Gtk.Align.CENTER,
         css_classes: ['flat'],
     });
-    const filter = new Gtk.FileFilter({name: 'Imagenes'});
+    const filter = new Gtk.FileFilter({name: _('Imagenes')});
     filter.add_pixbuf_formats();
     const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
     filters.append(filter);
 
     button.connect('clicked', () => {
-        const dialog = new Gtk.FileDialog({title: 'Icono del boton de aplicaciones', filters});
+        const dialog = new Gtk.FileDialog({title: _('Icono del boton de aplicaciones'), filters});
         dialog.open(button.get_root(), null, (_dialog, result) => {
             try {
                 const path = dialog.open_finish(result)?.get_path();
@@ -243,23 +246,23 @@ function imagePickerButton(settings, key) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildExtrasGroup(settings) {
-    const extras = group('Bloque flotante y lanzador',
-        'Los aplica Widget Manager: se pierden al desactivar la extension.');
-    extras.add(spinRow(settings, 'dock-margin', 'Separacion del borde (px)',
+    const extras = group(_('Bloque flotante y lanzador'),
+        _('Los aplica Widget Manager: se pierden al desactivar la extension.'));
+    extras.add(spinRow(settings, 'dock-margin', _('Separacion del borde (px)'),
         {lower: 0, upper: MAX_DOCK_MARGIN, step: 1},
-        '0 lo deja pegado. Combinalo con el estilo "En bloque" para un dock flotante'));
+        _('0 lo deja pegado. Combinalo con el estilo "En bloque" para un dock flotante')));
 
     const iconRow = entryRow(settings, 'dock-show-apps-icon',
-        'Icono del boton de aplicaciones (nombre del tema o ruta; vacio = el del tema)');
+        _('Icono del boton de aplicaciones (nombre del tema o ruta; vacio = el del tema)'));
     iconRow.add_suffix(imagePickerButton(settings, 'dock-show-apps-icon'));
     extras.add(iconRow);
     return extras;
 }
 
 const INDICATOR_SIDE_CHOICES = [
-    [HIDDEN_SIDE, 'No mostrar'],
-    ['left', 'A la izquierda del dock'],
-    ['right', 'A la derecha del dock'],
+    [HIDDEN_SIDE, N_('No mostrar')],
+    ['left', N_('A la izquierda del dock')],
+    ['right', N_('A la derecha del dock')],
 ];
 
 /**
@@ -287,7 +290,7 @@ function indicatorSideRow(settings, {id, title}) {
     const row = choiceRow({
         settings,
         key: 'dock-info-left',
-        title,
+        title: _(title),
         choices: INDICATOR_SIDE_CHOICES,
         read,
         write: side => {
@@ -312,14 +315,14 @@ function indicatorSideRow(settings, {id, title}) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildDockInfoGroup(settings) {
-    const info = group('Informacion junto al dock',
-        'Rellena el hueco a los lados del dock "En bloque" cuando esta abajo. ' +
-        'Tambien se cambia con clic derecho sobre cada isla.');
+    const info = group(_('Informacion junto al dock'),
+        _('Rellena el hueco a los lados del dock "En bloque" cuando esta abajo. ') +
+        _('Tambien se cambia con clic derecho sobre cada isla.'));
     DOCK_INFO_INDICATORS.forEach(indicator => info.add(indicatorSideRow(settings, indicator)));
-    info.add(entryRow(settings, 'dock-info-weather-city', 'Ciudad del tiempo (vacio = ubicacion del sistema)'));
-    info.add(colorRow(settings, 'dock-info-color', 'Color de fondo'));
-    info.add(spinRow(settings, 'dock-info-opacity', 'Opacidad del fondo', {lower: 0, upper: 1, step: 0.05, digits: 2}));
-    info.add(spinRow(settings, 'dock-info-radius', 'Radio de las esquinas', {lower: 0, upper: 99, step: 1}));
+    info.add(entryRow(settings, 'dock-info-weather-city', _('Ciudad del tiempo (vacio = ubicacion del sistema)')));
+    info.add(colorRow(settings, 'dock-info-color', _('Color de fondo')));
+    info.add(spinRow(settings, 'dock-info-opacity', _('Opacidad del fondo'), {lower: 0, upper: 1, step: 0.05, digits: 2}));
+    info.add(spinRow(settings, 'dock-info-radius', _('Radio de las esquinas'), {lower: 0, upper: 99, step: 1}));
     return info;
 }
 
@@ -341,8 +344,8 @@ function buildVisibilityGroup(page) {
         return null;
 
     const row = new Adw.SwitchRow({
-        title: 'Mostrar el dock',
-        subtitle: `Activa la extension del sistema "${extension.name}". Si esta desactivada no se ve ningun dock y los ajustes de abajo no tienen efecto`,
+        title: _('Mostrar el dock'),
+        subtitle: _`Activa la extension del sistema "${extension.name}". Si esta desactivada no se ve ningun dock y los ajustes de abajo no tienen efecto`,
         active: extension.active,
         sensitive: extension.canChange,
     });
@@ -365,7 +368,7 @@ function buildVisibilityGroup(page) {
     const unwatch = extension.watch(showState);
     page.connect('destroy', unwatch);
 
-    const visibility = group('Dock');
+    const visibility = group(_('Dock'));
     visibility.add(row);
     return visibility;
 }
@@ -376,7 +379,7 @@ function buildVisibilityGroup(page) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildDockGroup(dock, definition) {
-    const prefsGroup = group(definition.title);
+    const prefsGroup = group(_(definition.title));
     definition.rows
         .map(row => buildDockRow(dock, row))
         .filter(Boolean)
@@ -389,7 +392,7 @@ function buildDockGroup(dock, definition) {
  * @returns {Adw.PreferencesPage}
  */
 export function buildDockPage(settings) {
-    const page = new Adw.PreferencesPage({title: 'Dock', icon_name: 'user-desktop-symbolic'});
+    const page = new Adw.PreferencesPage({title: _('Dock'), icon_name: 'user-desktop-symbolic'});
 
     let dock = null;
     try {
@@ -398,14 +401,14 @@ export function buildDockPage(settings) {
         console.warn(`[widget-manager] No se pudo cargar el esquema del dock: ${error.message}`);
     }
     if (!dock) {
-        const missing = group('Dock no encontrado',
-            'No esta instalado el Ubuntu Dock ni Dash to Dock, o su esquema de ajustes no esta disponible.');
+        const missing = group(_('Dock no encontrado'),
+            _('No esta instalado el Ubuntu Dock ni Dash to Dock, o su esquema de ajustes no esta disponible.'));
         page.add(missing);
         return page;
     }
 
     const info = group('',
-        'Estos ajustes son los del propio Ubuntu Dock: se aplican al momento y se mantienen aunque desactives Widget Manager.');
+        _('Estos ajustes son los del propio Ubuntu Dock: se aplican al momento y se mantienen aunque desactives Widget Manager.'));
     page.add(info);
 
     const visibility = buildVisibilityGroup(page);
@@ -414,27 +417,27 @@ export function buildDockPage(settings) {
 
     // Una fila por grupo que abre su subpagina, al estilo de ArcMenu. Los
     // grupos sin ninguna clave en el esquema instalado no se muestran.
-    const optionsGroup = group('Como debe verse y comportarse el dock');
+    const optionsGroup = group(_('Como debe verse y comportarse el dock'));
     for (const definition of DOCK_GROUPS) {
         if (!definition.rows.some(row => dock.has(row.key)))
             continue;
         optionsGroup.add(navigationRow({
             iconName: definition.iconName,
-            title: definition.title,
-            subtitle: definition.subtitle,
+            title: _(definition.title),
+            subtitle: _(definition.subtitle),
             buildContent: () => [buildDockGroup(dock, definition)],
         }));
         if (definition === DOCK_GROUPS[0]) {
             optionsGroup.add(navigationRow({
                 iconName: 'user-desktop-symbolic',
-                title: 'Bloque flotante y lanzador',
-                subtitle: 'Separacion del borde e icono del boton de aplicaciones',
+                title: _('Bloque flotante y lanzador'),
+                subtitle: _('Separacion del borde e icono del boton de aplicaciones'),
                 buildContent: () => [buildExtrasGroup(settings)],
             }));
             optionsGroup.add(navigationRow({
                 iconName: 'utilities-system-monitor-symbolic',
-                title: 'Informacion junto al dock',
-                subtitle: 'Tiempo, rendimiento y mas en el hueco a los lados del dock',
+                title: _('Informacion junto al dock'),
+                subtitle: _('Tiempo, rendimiento y mas en el hueco a los lados del dock'),
                 buildContent: () => [buildDockInfoGroup(settings)],
             }));
         }

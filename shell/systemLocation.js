@@ -11,6 +11,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {_} from '../core/i18n.js';
 import {cityFromTimezone, parseGWeatherLocations} from '../core/dockInfoModel.js';
 
 /** Esquemas que guardan ubicaciones de libgweather, por orden de preferencia. */
@@ -19,7 +20,7 @@ const WEATHER_SCHEMAS = ['org.gnome.shell.weather', 'org.gnome.Weather'];
 /** Error de dominio cuando no hay forma de saber la ubicacion del sistema. */
 export class SystemLocationUnavailableError extends Error {
     constructor() {
-        super('No hay ubicacion del sistema: indica una ciudad');
+        super(_('No hay ubicacion del sistema: indica una ciudad'));
         this.name = 'SystemLocationUnavailableError';
     }
 }

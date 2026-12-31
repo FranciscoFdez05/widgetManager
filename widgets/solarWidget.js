@@ -15,6 +15,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import {_} from '../core/i18n.js';
 import {formatCountdown, moonPhase, nextSunEvent, sunTimes} from '../core/solar.js';
 import {buildForecastPageUrl} from '../core/weatherModel.js';
 import {dayProgress} from '../core/widgetGraphics.js';
@@ -129,9 +130,9 @@ export class SolarWidget extends BaseWidget {
             rows.add_child(row);
             return value;
         };
-        this._sunriseValue = addRow('Amanecer');
-        this._sunsetValue = addRow('Atardecer');
-        this._dayLength = addRow('Duracion del dia');
+        this._sunriseValue = addRow(_('Amanecer'));
+        this._sunsetValue = addRow(_('Atardecer'));
+        this._dayLength = addRow(_('Duracion del dia'));
         this._dayLength.style = `color: ${this.theme.accentColor};`;
         root.add_child(rows);
         root.add_child(this._eventName);
@@ -161,7 +162,7 @@ export class SolarWidget extends BaseWidget {
                 return true;
             });
         }, error => {
-            this._eventName.text = 'Ubicacion no disponible';
+            this._eventName.text = _('Ubicacion no disponible');
             console.warn(`[widget-manager] Sol y luna (${this.config.city}): ${error.message}`);
             this.scheduleOnce('retry', RETRY_SECONDS, () => this.start());
         });
@@ -188,29 +189,29 @@ export class SolarWidget extends BaseWidget {
         const moon = moonPhase(now);
 
         if (next) {
-            const name = next.type === 'sunrise' ? 'AMANECER' : 'ATARDECER';
+            const name = next.type === 'sunrise' ? _('AMANECER') : _('ATARDECER');
             // En el arco no hay etiqueta de hora: va junto al nombre.
             this._eventName.text = this._eventText(name, next.at, now);
             setText(this._eventTime, formatLocalTime(next.at));
-            setText(this._countdown, `En ${formatCountdown(next.at - now)}`);
+            setText(this._countdown, _`En ${formatCountdown(next.at - now)}`);
         } else {
-            this._eventName.text = today.kind === 'polar-night' ? 'NOCHE POLAR' : 'SOL DE MEDIANOCHE';
+            this._eventName.text = today.kind === 'polar-night' ? _('NOCHE POLAR') : _('SOL DE MEDIANOCHE');
             setText(this._eventTime, '--:--');
             setText(this._countdown, '');
         }
         if (this._moonArt) {
-            this._moonName.text = moon.name;
-            this._moon.text = `${Math.round(moon.illumination * 100)} % iluminada`;
+            this._moonName.text = _(moon.name);
+            this._moon.text = _`${Math.round(moon.illumination * 100)} % iluminada`;
             this._cycleFraction = moon.cycleFraction;
             this._moonArt.queue_repaint();
         } else {
-            setText(this._moon, `${moon.name} · ${Math.round(moon.illumination * 100)} %`);
+            setText(this._moon, `${_(moon.name)} · ${Math.round(moon.illumination * 100)} %`);
         }
         setText(this._sunriseValue, formatLocalTime(today.sunrise));
         setText(this._sunsetValue, formatLocalTime(today.sunset));
         setText(this._dayLength, today.sunrise && today.sunset ? formatCountdown(today.sunset - today.sunrise) : '--');
-        setText(this._sunrise, `Sale ${formatLocalTime(today.sunrise)}`);
-        setText(this._sunset, `Se pone ${formatLocalTime(today.sunset)}`);
+        setText(this._sunrise, _`Sale ${formatLocalTime(today.sunrise)}`);
+        setText(this._sunset, _`Se pone ${formatLocalTime(today.sunset)}`);
         if (this._arc) {
             this._progress = dayProgress(now, today.sunrise, today.sunset);
             this._arc.queue_repaint();
@@ -231,7 +232,7 @@ export class SolarWidget extends BaseWidget {
         if (this._arc || this._moonArt)
             return `${name} ${formatLocalTime(at)}`;
         if (this._dayLength)
-            return `${name} en ${formatCountdown(at - now)}`;
+            return _`${name} en ${formatCountdown(at - now)}`;
         return name;
     }
 }

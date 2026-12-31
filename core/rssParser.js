@@ -6,6 +6,8 @@
  * extraen de forma tolerante con expresiones regulares acotadas.
  */
 
+import {_} from './i18n.js';
+
 const NAMED_ENTITIES = Object.freeze({amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' '});
 const SAFE_LINK = /^https?:\/\//i;
 
@@ -106,7 +108,7 @@ export function parseFeed(xml) {
     const title = toPlainText(firstElement(header, 'title') ?? '');
 
     const items = blocks.map(block => ({
-        title: toPlainText(firstElement(block, 'title') ?? '') || '(sin titulo)',
+        title: toPlainText(firstElement(block, 'title') ?? '') || _('(sin titulo)'),
         link: extractLink(block),
         timestamp: extractTimestamp(block),
         source: title,

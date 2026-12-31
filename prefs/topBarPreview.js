@@ -11,6 +11,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
+import {_} from '../core/i18n.js';
 import {
     PreviewItem, buildPreviewBarDeclarations, buildPreviewLayout, clockFormat,
     previewBarMargin, readPreviewContent,
@@ -102,7 +103,7 @@ export class TopBarPreview {
     /** @returns {Gtk.Widget} Ventana ficticia maximizada bajo la barra. */
     _buildMockWindow() {
         const titleBar = new Gtk.CenterBox({css_classes: ['wm-tb-window-title']});
-        titleBar.set_center_widget(new Gtk.Label({label: 'Ventana maximizada'}));
+        titleBar.set_center_widget(new Gtk.Label({label: _('Ventana maximizada')}));
         const window = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL,
             css_classes: ['wm-tb-window'],
@@ -117,7 +118,7 @@ export class TopBarPreview {
     _buildWindowToggle() {
         const toggle = new Gtk.ToggleButton({
             icon_name: 'view-fullscreen-symbolic',
-            tooltip_text: 'Simular una ventana maximizada (para ver la transparencia dinamica)',
+            tooltip_text: _('Simular una ventana maximizada (para ver la transparencia dinamica)'),
             valign: Gtk.Align.CENTER,
             css_classes: ['flat'],
         });
@@ -214,18 +215,18 @@ export class TopBarPreview {
             box.spacing = 4;
             box.append(new Gtk.Box({css_classes: ['wm-tb-pill'], valign: Gtk.Align.CENTER}));
             box.append(new Gtk.Box({css_classes: ['wm-tb-dot'], valign: Gtk.Align.CENTER}));
-            box.tooltip_text = 'Actividades / espacios de trabajo';
+            box.tooltip_text = _('Actividades / espacios de trabajo');
             break;
         case PreviewItem.CLOCK: {
             const label = new Gtk.Label();
             this._clockLabels.push(label);
             box.append(label);
-            box.tooltip_text = 'Reloj';
+            box.tooltip_text = _('Reloj');
             break;
         }
         case PreviewItem.KEYBOARD:
             box.append(new Gtk.Label({label: 'es'}));
-            box.tooltip_text = 'Distribucion de teclado';
+            box.tooltip_text = _('Distribucion de teclado');
             break;
         case PreviewItem.APP_MENU:
             this._fillAppMenuItem(box);
@@ -233,7 +234,7 @@ export class TopBarPreview {
         default:
             for (const iconName of ITEM_ICONS[item] ?? [])
                 box.append(new Gtk.Image({icon_name: iconName, pixel_size: 14}));
-            box.tooltip_text = item === PreviewItem.A11Y ? 'Accesibilidad' : 'Ajustes rapidos';
+            box.tooltip_text = item === PreviewItem.A11Y ? _('Accesibilidad') : _('Ajustes rapidos');
         }
         return box;
     }
@@ -242,7 +243,7 @@ export class TopBarPreview {
      * @param {Gtk.Box} box
      */
     _fillAppMenuItem(box) {
-        box.tooltip_text = 'Menu de aplicaciones';
+        box.tooltip_text = _('Menu de aplicaciones');
         if (this._settings.get_boolean('appmenu-show-icon'))
             box.append(new Gtk.Image({gicon: appMenuIcon(this._settings.get_string('appmenu-icon')), pixel_size: 14}));
         const label = this._settings.get_string('appmenu-label');

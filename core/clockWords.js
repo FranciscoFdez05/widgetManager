@@ -1,7 +1,9 @@
 /**
- * Hora en palabras en espanol para el modelo "En palabras" del reloj.
+ * Hora en palabras, en espanol o en ingles, para el modelo "En palabras" del reloj.
  * Modulo puro.
  */
+
+import {isSpanish} from './i18n.js';
 
 const HOUR_WORDS = Object.freeze([
     'doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis',
@@ -15,6 +17,15 @@ const MINUTE_WORDS = Object.freeze([
     'menos veinticinco', 'menos veinte', 'menos cuarto', 'menos diez', 'menos cinco',
 ]);
 const FIRST_MINUS_INDEX = 7;
+
+const ENGLISH_HOURS = Object.freeze([
+    'twelve', 'one', 'two', 'three', 'four', 'five', 'six',
+    'seven', 'eight', 'nine', 'ten', 'eleven',
+]);
+const ENGLISH_MINUTES = Object.freeze([
+    '', 'five past', 'ten past', 'quarter past', 'twenty past', 'twenty-five past', 'half past',
+    'twenty-five to', 'twenty to', 'quarter to', 'ten to', 'five to',
+]);
 
 /**
  * @param {number} hours - 0..23.
@@ -42,6 +53,8 @@ export function timeInWords(hours, minutes) {
     if (slot >= FIRST_MINUS_INDEX)
         hour += 1;
     const hourIndex = hour % 12;
+    if (!isSpanish())
+        return ['It is', ENGLISH_MINUTES[slot], ENGLISH_HOURS[hourIndex]].filter(Boolean).join(' ');
     const prefix = hourIndex === 1 ? 'Es la' : 'Son las';
     return [prefix, HOUR_WORDS[hourIndex], MINUTE_WORDS[slot]].filter(Boolean).join(' ');
 }

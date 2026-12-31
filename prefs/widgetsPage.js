@@ -7,32 +7,36 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 
+import {_, N_} from '../core/i18n.js';
 import {PLACEMENT_MODES, resolvePlacementMode} from '../core/freePlacement.js';
 import {addWidgetInFreeSlot, applyGlobalAction} from '../core/layoutActions.js';
 import {removeWidget, replaceWidgets, updateWidget} from '../core/layoutModel.js';
 import {LayoutStore} from '../core/layoutStore.js';
+import {MonitorStore} from '../core/monitorStore.js';
 import {widgetVariantSketch} from '../core/previewSketches.js';
 import {readTheme} from '../core/theme.js';
 import {CARD_STYLES, getWidgetType, resolveVariant, WIDGET_TYPES} from '../core/widgetCatalog.js';
+import {InterfaceTheme} from '../shell/interfaceTheme.js';
+import {ProfileRulesGroup} from './profileRulesGroup.js';
 import {ProfilesGroup} from './profilesGroup.js';
 import {choiceRow, group} from './rows.js';
 import {SketchGallery} from './sketchGallery.js';
 
 const GLOBAL_ACTION_BUTTONS = [
-    ['autoArrange', 'Auto-ordenar', 'Recoloca todos los widgets en filas, sin huecos'],
-    ['compactUp', 'Compactar hacia arriba', 'Sube cada widget hasta el primer hueco de su columna'],
-    ['alignAllRows', 'Alinear filas', 'Iguala el borde superior de los widgets que comparten fila'],
+    ['autoArrange', N_('Auto-ordenar'), N_('Recoloca todos los widgets en filas, sin huecos')],
+    ['compactUp', N_('Compactar hacia arriba'), N_('Sube cada widget hasta el primer hueco de su columna')],
+    ['alignAllRows', N_('Alinear filas'), N_('Iguala el borde superior de los widgets que comparten fila')],
 ];
 const DEFAULT_STYLE = {cardOpacity: 0.85, cornerRadius: 18};
 /** Claves de color cuyos cambios obligan a redibujar los bocetos. */
-const PALETTE_KEYS = ['card-color', 'foreground-color', 'accent-color'];
+const PALETTE_KEYS = ['theme-mode', 'card-color', 'foreground-color', 'accent-color'];
 const CATALOG_TILE = {width: 150, height: 100};
 const VARIANT_TILE = {width: 130, height: 90};
 const TYPES_PAGE = 'types';
 const VARIANTS_PAGE_PREFIX = 'variants-';
 const PLACEMENT_CHOICES = [
-    [PLACEMENT_MODES.GRID, 'Rejilla'],
-    [PLACEMENT_MODES.FREE, 'Libre'],
+    [PLACEMENT_MODES.GRID, N_('Rejilla')],
+    [PLACEMENT_MODES.FREE, N_('Libre')],
 ];
 
 export class WidgetsPageController {
@@ -44,15 +48,23 @@ export class WidgetsPageController {
         this._settings = settings;
         this._window = window;
         this._store = new LayoutStore(settings);
+        // Anadir y ordenar trabajan sobre la rejilla del monitor principal,
+        // que es la unica cuyo tamano publica la shell.
+        const mainMonitor = () => settings.get_int('active-monitor-index');
+        this._mainStore = {
+            update: transform => new MonitorStore(this._store, mainMonitor(), mainMonitor).update(transform),
+        };
+        this._interfaceTheme = new InterfaceTheme();
         this._listRows = [];
         this._structureSignature = '';
 
-        this.page = new Adw.PreferencesPage({title: 'Widgets', icon_name: 'view-grid-symbolic'});
+        this.page = new Adw.PreferencesPage({title: _('Widgets'), icon_name: 'view-grid-symbolic'});
         this.page.add(this._buildAddGroup());
-        this._listGroup = group('Widgets en el escritorio');
+        this._listGroup = group(_('Widgets en el escritorio'));
         this.page.add(this._listGroup);
         this.page.add(this._buildActionsGroup());
         this.page.add(new ProfilesGroup(settings, this._store, window).group);
+        this.page.add(new ProfileRulesGroup(settings, window).group);
 
         this._refreshList();
         const handlerId = this._store.connectChanged(() => this._refreshList());
@@ -74,7 +86,7 @@ export class WidgetsPageController {
         const rows = this._settings.get_int('grid-rows');
         if (cols > 0 && rows > 0)
             return {cols, rows};
-        this._toast('Activa la extension para que calcule la rejilla del escritorio');
+        this._toast(_('Activa la extension para que calcule la rejilla del escritorio'));
         return null;
     }
 
@@ -87,7 +99,7 @@ export class WidgetsPageController {
 
     /** @returns {import('./sketchView.js').SketchPalette} Colores del tema de los widgets. */
     _palette() {
-        const theme = readTheme(this._settings);
+        const theme = readTheme(this._settings, this._interfaceTheme.read());
         return {background: theme.cardColor, foreground: theme.foregroundColor, accent: theme.accentColor};
     }
 
@@ -101,8 +113,8 @@ export class WidgetsPageController {
     _buildAddGroup() {
         const addGroup = new Adw.PreferencesGroup();
         const expander = new Adw.ExpanderRow({
-            title: 'Anadir widget',
-            subtitle: 'Elige un tipo y despues su modelo',
+            title: _('Anadir widget'),
+            subtitle: _('Elige un tipo y despues su modelo'),
         });
         this._addStack = new Gtk.Stack({
             transition_type: Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
@@ -112,7 +124,7 @@ export class WidgetsPageController {
         const typesGallery = new SketchGallery({
             items: WIDGET_TYPES.map(({type, name, variants}) => ({
                 id: type,
-                label: `${name}\n${variants.length} modelos`,
+                label: `${_(name)}\n${_`${variants.length} modelos`}`,
                 sketch: widgetVariantSketch(type),
             })),
             getPalette: () => this._palette(),
@@ -154,7 +166,7 @@ export class WidgetsPageController {
         const header = new Gtk.Box({spacing: 8});
         const backButton = new Gtk.Button({
             icon_name: 'go-previous-symbolic',
-            tooltip_text: 'Volver a los tipos',
+            tooltip_text: _('Volver a los tipos'),
             css_classes: ['flat'],
         });
         backButton.connect('clicked', () => {
@@ -162,14 +174,14 @@ export class WidgetsPageController {
         });
         header.append(backButton);
         header.append(new Gtk.Label({
-            label: `${widgetType.name}: pulsa un modelo para anadirlo`,
+            label: _`${_(widgetType.name)}: pulsa un modelo para anadirlo`,
             xalign: 0,
             css_classes: ['heading'],
         }));
         box.append(header);
 
         const gallery = new SketchGallery({
-            items: widgetType.variants.map(({id, name}) => ({id, label: name, sketch: widgetVariantSketch(widgetType.type, id)})),
+            items: widgetType.variants.map(({id, name}) => ({id, label: _(name), sketch: widgetVariantSketch(widgetType.type, id)})),
             getPalette: () => this._palette(),
             tileSize: CATALOG_TILE,
             onChoose: variant => this._addWidget(widgetType.type, variant),
@@ -188,28 +200,28 @@ export class WidgetsPageController {
         if (!grid)
             return;
         let added = false;
-        this._store.update(layout => {
+        this._mainStore.update(layout => {
             const result = addWidgetInFreeSlot(layout, type, grid.cols, grid.rows, undefined, variant);
             added = result.added;
             return result.layout;
         });
         if (!added) {
-            this._toast('No queda sitio libre en la rejilla para ese widget');
+            this._toast(_('No queda sitio libre en la rejilla para ese widget'));
             return;
         }
         const variantName = getWidgetType(type).variants.find(candidate => candidate.id === variant)?.name ?? '';
-        this._toast(`${getWidgetType(type).name} (${variantName}) anadido al escritorio`);
+        this._toast(_`${_(getWidgetType(type).name)} (${_(variantName)}) anadido al escritorio`);
     }
 
     /** @returns {Adw.PreferencesGroup} */
     _buildActionsGroup() {
-        const actionsGroup = group('Organizar',
-            'En modo edicion (pagina General o su atajo) arrastra un widget para moverlo y su esquina inferior derecha para cambiar el tamano. Su menu permite cambiar el modelo y la tarjeta.');
+        const actionsGroup = group(_('Organizar'),
+            _('En modo edicion (pagina General o su atajo) arrastra un widget para moverlo y su esquina inferior derecha para cambiar el tamano. Su menu permite cambiar el modelo y la tarjeta.'));
         actionsGroup.add(choiceRow({
             settings: this._settings,
             key: 'placement-mode',
-            title: 'Colocacion',
-            subtitle: 'Rejilla: los widgets encajan en celdas sin solaparse. Libre: se colocan al pixel donde los sueltes y pueden solaparse',
+            title: _('Colocacion'),
+            subtitle: _('Rejilla: los widgets encajan en celdas sin solaparse. Libre: se colocan al pixel donde los sueltes y pueden solaparse'),
             choices: PLACEMENT_CHOICES,
             read: () => resolvePlacementMode(this._settings.get_string('placement-mode')),
             write: value => this._settings.set_string('placement-mode', value),
@@ -221,12 +233,12 @@ export class WidgetsPageController {
             row.sensitive = !this._isFree();
         });
         for (const [name, title, subtitle] of GLOBAL_ACTION_BUTTONS) {
-            const row = new Adw.ActionRow({title, subtitle});
-            const button = new Gtk.Button({label: 'Aplicar', valign: Gtk.Align.CENTER});
+            const row = new Adw.ActionRow({title: _(title), subtitle: _(subtitle)});
+            const button = new Gtk.Button({label: _('Aplicar'), valign: Gtk.Align.CENTER});
             button.connect('clicked', () => {
                 const grid = this._gridSize();
                 if (grid)
-                    this._store.update(layout => applyGlobalAction(layout, name, grid.cols, grid.rows));
+                    this._mainStore.update(layout => applyGlobalAction(layout, name, grid.cols, grid.rows));
             });
             row.add_suffix(button);
             row.activatable_widget = button;
@@ -248,7 +260,7 @@ export class WidgetsPageController {
         const layout = this._store.load();
         const signature = JSON.stringify([
             this._isFree(),
-            layout.widgets.map(({id, type, col, row, w, h, free}) => [id, type, col, row, w, h, free]),
+            layout.widgets.map(({id, type, col, row, w, h, free, monitor}) => [id, type, col, row, w, h, free, monitor]),
         ]);
         if (signature === this._structureSignature)
             return;
@@ -266,24 +278,26 @@ export class WidgetsPageController {
     _buildWidgetRow(entry) {
         const widgetType = getWidgetType(entry.type);
         const row = new Adw.ExpanderRow({
-            title: widgetType.name,
-            subtitle: this._positionText(entry),
+            title: _(widgetType.name),
+            subtitle: entry.monitor === undefined
+                ? this._positionText(entry)
+                : _`Monitor ${entry.monitor + 1} - ${this._positionText(entry)}`,
         });
 
         const removeButton = new Gtk.Button({
             icon_name: 'user-trash-symbolic',
             valign: Gtk.Align.CENTER,
-            tooltip_text: 'Eliminar',
+            tooltip_text: _('Eliminar'),
             css_classes: ['flat'],
         });
         removeButton.connect('clicked', () => this._store.update(layout => removeWidget(layout, entry.id)));
         row.add_suffix(removeButton);
 
         const hasOwnStyle = Object.keys(entry.style).length > 0;
-        const ownStyleRow = new Adw.SwitchRow({title: 'Estilo propio', active: hasOwnStyle});
-        const opacityRow = this._styleSpin(entry, 'cardOpacity', 'Opacidad del fondo',
+        const ownStyleRow = new Adw.SwitchRow({title: _('Estilo propio'), active: hasOwnStyle});
+        const opacityRow = this._styleSpin(entry, 'cardOpacity', _('Opacidad del fondo'),
             {lower: 0, upper: 1, step: 0.05, digits: 2});
-        const radiusRow = this._styleSpin(entry, 'cornerRadius', 'Radio de las esquinas (px)',
+        const radiusRow = this._styleSpin(entry, 'cornerRadius', _('Radio de las esquinas (px)'),
             {lower: 0, upper: 64, step: 2, digits: 0});
         opacityRow.sensitive = hasOwnStyle;
         radiusRow.sensitive = hasOwnStyle;
@@ -298,7 +312,7 @@ export class WidgetsPageController {
         });
 
         row.add_row(this._buildVariantGallery(entry, widgetType));
-        row.add_row(this._entryChoiceRow(entry, 'cardStyle', 'Tarjeta', CARD_STYLES));
+        row.add_row(this._entryChoiceRow(entry, 'cardStyle', _('Tarjeta'), CARD_STYLES));
 
         for (const field of widgetType.configFields)
             row.add_row(this._buildConfigRow(entry, field));
@@ -316,11 +330,11 @@ export class WidgetsPageController {
     _positionText(entry) {
         if (this._isFree() && entry.free) {
             const {x, y, width, height} = entry.free;
-            return `Libre: ${x}, ${y} px - ${width}x${height} px`;
+            return _`Libre: ${x}, ${y} px - ${width}x${height} px`;
         }
         if (this._isFree())
-            return 'Libre: donde estaba en la rejilla (muevelo para fijar su posicion)';
-        return `Columna ${entry.col + 1}, fila ${entry.row + 1} - ${entry.w}x${entry.h} celdas`;
+            return _('Libre: donde estaba en la rejilla (muevelo para fijar su posicion)');
+        return _`Columna ${entry.col + 1}, fila ${entry.row + 1} - ${entry.w}x${entry.h} celdas`;
     }
 
     /**
@@ -332,7 +346,7 @@ export class WidgetsPageController {
      */
     _buildVariantGallery(entry, widgetType) {
         const gallery = new SketchGallery({
-            items: widgetType.variants.map(({id, name}) => ({id, label: name, sketch: widgetVariantSketch(entry.type, id)})),
+            items: widgetType.variants.map(({id, name}) => ({id, label: _(name), sketch: widgetVariantSketch(entry.type, id)})),
             getPalette: () => this._palette(),
             tileSize: VARIANT_TILE,
             selected: resolveVariant(entry.type, entry.variant),
@@ -340,7 +354,7 @@ export class WidgetsPageController {
             watch: {settings: this._settings, keys: PALETTE_KEYS},
         });
         const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, margin_top: 8, margin_start: 12, margin_end: 12});
-        box.append(new Gtk.Label({label: 'Modelo', xalign: 0}));
+        box.append(new Gtk.Label({label: _('Modelo'), xalign: 0}));
         box.append(gallery.widget);
         return box;
     }
@@ -357,7 +371,7 @@ export class WidgetsPageController {
     _entryChoiceRow(entry, key, title, choices) {
         const row = new Adw.ComboRow({
             title,
-            model: Gtk.StringList.new(choices.map(([, label]) => label)),
+            model: Gtk.StringList.new(choices.map(([, label]) => _(label))),
         });
         row.selected = Math.max(0, choices.findIndex(([value]) => value === entry[key]));
         row.connect('notify::selected', () => {
@@ -384,13 +398,13 @@ export class WidgetsPageController {
 
         switch (field.type) {
         case 'boolean': {
-            const row = new Adw.SwitchRow({title: field.label, active: Boolean(current)});
+            const row = new Adw.SwitchRow({title: _(field.label), active: Boolean(current)});
             row.connect('notify::active', () => save(row.active));
             return row;
         }
         case 'number': {
             const row = new Adw.SpinRow({
-                title: field.label,
+                title: _(field.label),
                 adjustment: new Gtk.Adjustment({
                     lower: field.min,
                     upper: field.max,
@@ -404,8 +418,8 @@ export class WidgetsPageController {
         }
         case 'choice': {
             const row = new Adw.ComboRow({
-                title: field.label,
-                model: Gtk.StringList.new(field.choices.map(([, label]) => label)),
+                title: _(field.label),
+                model: Gtk.StringList.new(field.choices.map(([, label]) => _(label))),
             });
             row.selected = Math.max(0, field.choices.findIndex(([value]) => value === current));
             row.connect('notify::selected', () => save(field.choices[row.selected][0]));
@@ -413,10 +427,10 @@ export class WidgetsPageController {
         }
         default: {
             const row = new Adw.EntryRow({
-                title: field.label,
+                title: _(field.label),
                 text: String(current ?? ''),
                 show_apply_button: true,
-                tooltip_text: field.hint ?? '',
+                tooltip_text: _(field.hint ?? ''),
             });
             row.connect('apply', () => save(row.text.trim()));
             return row;

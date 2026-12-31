@@ -190,6 +190,21 @@ export class BaseWidget {
     }
 
     /**
+     * Ejecuta `callback` una vez, fuera del manejador de evento actual. Hace
+     * falta cuando la accion recrea el widget y destruye el actor pulsado.
+     *
+     * @param {() => void} callback
+     */
+    runIdle(callback) {
+        const sourceId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._sourceIds.delete(sourceId);
+            callback();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._sourceIds.add(sourceId);
+    }
+
+    /**
      * Ejecuta una tarea asincrona ignorando las cancelaciones y pasando el
      * resto de errores a `onError`, siempre que el widget siga vivo.
      *

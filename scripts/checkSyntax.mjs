@@ -1,14 +1,16 @@
 /**
- * Comprueba la sintaxis de todos los modulos de la extension con
- * `node --check` y detecta imports con nombre que no se usan.
+ * Comprueba la sintaxis de todos los modulos de la extension y detecta
+ * imports con nombre que no se usan. Los analiza en un solo proceso, que es
+ * mucho mas rapido que un `node --check` por fichero; por eso necesita
+ * `--experimental-vm-modules` (ver el script `check` de package.json).
  *
  * Los modulos que importan `gi://` o `resource://` no se pueden ejecutar
  * fuera de GNOME Shell, pero si analizar sintacticamente.
  */
 
-import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {join, relative} from 'node:path';
+import {SourceTextModule} from 'node:vm';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const SOURCE_DIRS = ['.', 'core', 'shell', 'shell/appMenu', 'widgets', 'prefs'];
@@ -48,14 +50,16 @@ function findUnusedImports(source) {
 let failures = 0;
 for (const path of SOURCE_DIRS.flatMap(listModules)) {
     const name = relative(ROOT, path);
+    const source = readFileSync(path, 'utf8');
     try {
-        execFileSync(process.execPath, ['--check', path], {stdio: 'pipe'});
+        // Solo analiza: ni enlaza los imports ni ejecuta el modulo.
+        new SourceTextModule(source, {identifier: name});
     } catch (error) {
         failures++;
-        console.error(`ERROR sintaxis ${name}\n${error.stderr}`);
+        console.error(`ERROR sintaxis ${name}\n${error.stack}`);
         continue;
     }
-    const unused = findUnusedImports(readFileSync(path, 'utf8'));
+    const unused = findUnusedImports(source);
     if (unused.length > 0) {
         failures++;
         console.error(`ERROR imports sin usar en ${name}: ${unused.join(', ')}`);

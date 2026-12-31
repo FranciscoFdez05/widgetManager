@@ -7,6 +7,8 @@
  * esta viendo la ventana de preferencias, ya estan instalados.
  */
 
+import {_} from './i18n.js';
+
 /** Estado de una dependencia en el sistema. */
 export const DependencyState = Object.freeze({
     OK: 'ok',
@@ -116,10 +118,10 @@ export function packagesToInstall(dependencies, states) {
  */
 export function buildInstallCommand(packages) {
     if (packages.length === 0)
-        throw new DependencyError('No hay paquetes que instalar');
+        throw new DependencyError(_('No hay paquetes que instalar'));
     const invalid = packages.find(name => typeof name !== 'string' || !DEBIAN_PACKAGE_NAME.test(name));
     if (invalid !== undefined)
-        throw new DependencyError(`Nombre de paquete no valido: ${invalid}`);
+        throw new DependencyError(_`Nombre de paquete no valido: ${invalid}`);
     return ['pkexec', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', '--', ...packages];
 }
 
@@ -132,11 +134,11 @@ export function buildInstallCommand(packages) {
  */
 export function describeInstallFailure(exitStatus, output) {
     if (exitStatus === PKEXEC_DISMISSED)
-        return 'Se cancelo la autorizacion';
+        return _('Se cancelo la autorizacion');
     if (exitStatus === PKEXEC_NOT_AUTHORIZED)
-        return 'No se obtuvo permiso de administrador';
+        return _('No se obtuvo permiso de administrador');
     const lines = (output ?? '').split('\n').map(line => line.trim()).filter(Boolean);
     // apt escribe la causa en la ultima linea que empieza por "E:".
     const aptError = lines.filter(line => line.startsWith('E:')).pop();
-    return aptError ?? lines.pop() ?? `apt-get termino con el codigo ${exitStatus}`;
+    return aptError ?? lines.pop() ?? _`apt-get termino con el codigo ${exitStatus}`;
 }

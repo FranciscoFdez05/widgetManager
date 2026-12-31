@@ -12,6 +12,7 @@ import Shell from 'gi://Shell';
 
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 
+import {_, N_} from '../../core/i18n.js';
 import {groupByFolders, parseCategories} from '../../core/appMenuModel.js';
 
 const APP_FOLDERS_SCHEMA = 'org.gnome.desktop.app-folders';
@@ -23,9 +24,9 @@ const APP_FOLDERS_PATH = '/org/gnome/desktop/app-folders/folders/';
  * alternativas porque el terminal por defecto cambia entre versiones.
  */
 export const QUICK_LINKS = Object.freeze([
-    {label: 'Archivos', icon: 'folder-symbolic', ids: ['org.gnome.Nautilus.desktop']},
-    {label: 'Ajustes', icon: 'preferences-system-symbolic', ids: ['org.gnome.Settings.desktop', 'gnome-control-center.desktop']},
-    {label: 'Terminal', icon: 'utilities-terminal-symbolic',
+    {label: N_('Archivos'), icon: 'folder-symbolic', ids: ['org.gnome.Nautilus.desktop']},
+    {label: N_('Ajustes'), icon: 'preferences-system-symbolic', ids: ['org.gnome.Settings.desktop', 'gnome-control-center.desktop']},
+    {label: N_('Terminal'), icon: 'utilities-terminal-symbolic',
         ids: ['org.gnome.Ptyxis.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Console.desktop']},
 ]);
 
@@ -34,12 +35,12 @@ export const QUICK_LINKS = Object.freeze([
  * carpeta personal no tiene. Las que no existan en el sistema se omiten.
  */
 export const PLACES = Object.freeze([
-    {label: 'Carpeta personal', icon: 'user-home-symbolic', dir: null},
-    {label: 'Documentos', icon: 'folder-documents-symbolic', dir: 'DIRECTORY_DOCUMENTS'},
-    {label: 'Descargas', icon: 'folder-download-symbolic', dir: 'DIRECTORY_DOWNLOAD'},
-    {label: 'Imagenes', icon: 'folder-pictures-symbolic', dir: 'DIRECTORY_PICTURES'},
-    {label: 'Musica', icon: 'folder-music-symbolic', dir: 'DIRECTORY_MUSIC'},
-    {label: 'Videos', icon: 'folder-videos-symbolic', dir: 'DIRECTORY_VIDEOS'},
+    {label: N_('Carpeta personal'), icon: 'user-home-symbolic', dir: null},
+    {label: N_('Documentos'), icon: 'folder-documents-symbolic', dir: 'DIRECTORY_DOCUMENTS'},
+    {label: N_('Descargas'), icon: 'folder-download-symbolic', dir: 'DIRECTORY_DOWNLOAD'},
+    {label: N_('Imagenes'), icon: 'folder-pictures-symbolic', dir: 'DIRECTORY_PICTURES'},
+    {label: N_('Musica'), icon: 'folder-music-symbolic', dir: 'DIRECTORY_MUSIC'},
+    {label: N_('Videos'), icon: 'folder-videos-symbolic', dir: 'DIRECTORY_VIDEOS'},
 ]);
 
 /**
@@ -109,7 +110,7 @@ export class AppCatalog {
         return QUICK_LINKS
             .map(({label, icon, ids}) => {
                 const app = ids.map(id => this._appSystem.lookup_app(id)).find(Boolean);
-                return app ? {label, icon, record: toRecord(app)} : null;
+                return app ? {label: _(label), icon, record: toRecord(app)} : null;
             })
             .filter(Boolean);
     }
@@ -127,7 +128,7 @@ export class AppCatalog {
             if (!path || seen.has(path) || (dir && path === home) || !GLib.file_test(path, GLib.FileTest.IS_DIR))
                 continue;
             seen.add(path);
-            places.push({label, icon, uri: Gio.File.new_for_path(path).get_uri()});
+            places.push({label: _(label), icon, uri: Gio.File.new_for_path(path).get_uri()});
         }
         return places;
     }

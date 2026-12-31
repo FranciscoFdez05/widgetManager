@@ -17,6 +17,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {_} from '../core/i18n.js';
 import {
     DOCK_INFO_INDICATORS, DOCK_INFO_SIDES, HIDDEN_SIDE, buildDockInfoStyle, computeDockInfoZones,
     indicatorSide, readDockInfoOptions, setIndicatorSide,
@@ -323,21 +324,21 @@ class DockInfoIsland {
         this._menuManager.addMenu(this._menu);
 
         const options = this._controller.options;
-        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Indicadores de este lado'));
+        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(_('Indicadores de este lado')));
         for (const {id, title} of DOCK_INFO_INDICATORS) {
-            const item = new PopupMenu.PopupSwitchMenuItem(title, indicatorSide(options, id) === this._side);
+            const item = new PopupMenu.PopupSwitchMenuItem(_(title), indicatorSide(options, id) === this._side);
             item.connect('toggled', (_item, state) =>
                 this._controller.setIndicatorSide(id, state ? this._side : HIDDEN_SIDE));
             this._menu.addMenuItem(item);
         }
 
-        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem('Ubicacion del tiempo'));
+        this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(_('Ubicacion del tiempo')));
         this._menu.addMenuItem(this._buildCityItem(options.city));
         if (options.city)
-            this._menu.addAction('Usar la ubicacion del sistema', () => this._controller.setCity(''));
+            this._menu.addAction(_('Usar la ubicacion del sistema'), () => this._controller.setCity(''));
 
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._menu.addAction('Preferencias', () => this._controller.openPreferences());
+        this._menu.addAction(_('Preferencias'), () => this._controller.openPreferences());
     }
 
     /**
@@ -350,7 +351,7 @@ class DockInfoIsland {
         const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
         const entry = new St.Entry({
             text: city,
-            hint_text: 'Ubicacion del sistema',
+            hint_text: _('Ubicacion del sistema'),
             can_focus: true,
             x_expand: true,
             style_class: 'wm-dock-info-entry',

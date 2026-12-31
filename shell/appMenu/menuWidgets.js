@@ -14,6 +14,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
+import {_, N_} from '../../core/i18n.js';
 import {chunk, GENERIC_CATEGORY_ICON} from '../../core/appMenuModel.js';
 import {makeBox} from '../compat.js';
 
@@ -25,11 +26,11 @@ const POWER_ICON = 'system-shutdown-symbolic';
  * indica si la accion esta permitida (por ejemplo, sin permiso de apagado).
  */
 const SESSION_ACTIONS = Object.freeze([
-    {label: 'Bloquear', icon: 'system-lock-screen-symbolic', available: 'canLockScreen', run: 'activateLockScreen'},
-    {label: 'Cerrar sesion', icon: 'system-log-out-symbolic', available: 'canLogout', run: 'activateLogout'},
-    {label: 'Suspender', icon: 'weather-clear-night-symbolic', available: 'canSuspend', run: 'activateSuspend'},
-    {label: 'Reiniciar', icon: 'system-reboot-symbolic', available: 'canRestart', run: 'activateRestart'},
-    {label: 'Apagar', icon: POWER_ICON, available: 'canPowerOff', run: 'activatePowerOff'},
+    {label: N_('Bloquear'), icon: 'system-lock-screen-symbolic', available: 'canLockScreen', run: 'activateLockScreen'},
+    {label: N_('Cerrar sesion'), icon: 'system-log-out-symbolic', available: 'canLogout', run: 'activateLogout'},
+    {label: N_('Suspender'), icon: 'weather-clear-night-symbolic', available: 'canSuspend', run: 'activateSuspend'},
+    {label: N_('Reiniciar'), icon: 'system-reboot-symbolic', available: 'canRestart', run: 'activateRestart'},
+    {label: N_('Apagar'), icon: POWER_ICON, available: 'canPowerOff', run: 'activatePowerOff'},
 ]);
 
 /**
@@ -242,7 +243,7 @@ export function sessionActions() {
     // Si la version no expone la propiedad, se muestra la accion.
     return SESSION_ACTIONS
         .filter(action => actions[action.available] !== false && typeof actions[action.run] === 'function')
-        .map(action => ({label: action.label, icon: action.icon, run: () => actions[action.run]()}));
+        .map(action => ({label: _(action.label), icon: action.icon, run: () => actions[action.run]()}));
 }
 
 /**
@@ -274,10 +275,10 @@ function powerButton(close) {
  * @returns {St.Button} Enlace de texto a la vista de actividades.
  */
 function activitiesLink(close) {
-    const button = activatableButton(new St.Label({text: 'Actividades'}), 'wm-app-menu-link', () => {
+    const button = activatableButton(new St.Label({text: _('Actividades')}), 'wm-app-menu-link', () => {
         close();
         Main.overview.show();
-    }, 'Actividades');
+    }, _('Actividades'));
     button.x_expand = false;
     return button;
 }
@@ -398,7 +399,7 @@ export function partsColumn(parts, context, styleClass = 'wm-app-menu-column') {
         } else if (part === 'avatar') {
             column.add_child(userHero());
         } else if (part === 'places') {
-            column.add_child(sectionTitle('Lugares'));
+            column.add_child(sectionTitle(_('Lugares')));
             for (const place of context.catalog.places())
                 column.add_child(iconRow(place.icon, place.label, iconSize, () => context.openPlace(place)));
         } else if (part === 'quicklinks') {

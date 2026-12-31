@@ -14,14 +14,13 @@ import Clutter from 'gi://Clutter';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
-import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
-
+import {_, N_} from '../core/i18n.js';
 import {splitTitle} from '../core/notesText.js';
 import {makeBox} from '../shell/compat.js';
+import {openTextDialog} from '../shell/textDialog.js';
 import {BaseWidget} from './baseWidget.js';
 
-const EMPTY_PLACEHOLDER = 'Pulsa para escribir';
-const MAX_NOTE_LENGTH = 10000;
+const EMPTY_PLACEHOLDER = N_('Pulsa para escribir');
 const LIST_BULLET = '\u2022';
 
 /**
@@ -83,7 +82,7 @@ export class NotesWidget extends BaseWidget {
     _buildHeader() {
         const header = makeBox(false, {x_expand: true});
         header.add_child(new St.Label({
-            text: 'NOTAS',
+            text: _('NOTAS'),
             style_class: 'wm-notes-title',
             style: `color: ${this.theme.accentColor};`,
             x_expand: true,
@@ -115,42 +114,17 @@ export class NotesWidget extends BaseWidget {
     _showText(text) {
         if (this._titleLabel) {
             const {title, body} = splitTitle(text);
-            this._titleLabel.text = title || EMPTY_PLACEHOLDER;
+            this._titleLabel.text = title || _(EMPTY_PLACEHOLDER);
             this._textLabel.text = body;
         } else {
             const shown = this.variant === 'list' ? toBulletList(text) : text;
-            this._textLabel.text = shown || EMPTY_PLACEHOLDER;
+            this._textLabel.text = shown || _(EMPTY_PLACEHOLDER);
         }
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-        this._footer.text = `${words} palabras`;
+        this._footer.text = _`${words} palabras`;
     }
 
     _openEditor() {
-        const dialog = new ModalDialog.ModalDialog({styleClass: 'wm-notes-dialog'});
-        const entry = new St.Entry({
-            text: this.config.text ?? '',
-            style_class: 'wm-notes-entry',
-            can_focus: true,
-            x_expand: true,
-        });
-        const clutterText = entry.clutter_text;
-        clutterText.single_line_mode = false;
-        clutterText.line_wrap = true;
-        clutterText.activatable = false;
-        clutterText.max_length = MAX_NOTE_LENGTH;
-
-        dialog.contentLayout.add_child(entry);
-        dialog.setButtons([
-            {label: 'Cancelar', action: () => dialog.close(), key: Clutter.KEY_Escape},
-            {
-                label: 'Guardar',
-                action: () => {
-                    this.saveConfig({text: entry.text});
-                    dialog.close();
-                },
-            },
-        ]);
-        dialog.setInitialKeyFocus(clutterText);
-        dialog.open();
+        openTextDialog({text: this.config.text ?? '', onSave: text => this.saveConfig({text})});
     }
 }

@@ -15,6 +15,7 @@ import Graphene from 'gi://Graphene';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {_} from '../core/i18n.js';
 import {choosePlayer, formatTrackTime} from '../core/mediaModel.js';
 import {makeBox} from '../shell/compat.js';
 import {MprisClient} from '../shell/mprisClient.js';
@@ -73,9 +74,9 @@ export class MediaWidget extends BaseWidget {
             return root;
 
         this._controls = makeBox(false, {style_class: 'wm-media-controls', x_align: Clutter.ActorAlign.CENTER});
-        this._previousButton = this._controlButton('media-skip-backward-symbolic', 'Anterior', 'Previous');
-        this._playButton = this._controlButton('media-playback-start-symbolic', 'Reproducir o pausar', 'PlayPause');
-        this._nextButton = this._controlButton('media-skip-forward-symbolic', 'Siguiente', 'Next');
+        this._previousButton = this._controlButton('media-skip-backward-symbolic', _('Anterior'), 'Previous');
+        this._playButton = this._controlButton('media-playback-start-symbolic', _('Reproducir o pausar'), 'PlayPause');
+        this._nextButton = this._controlButton('media-skip-forward-symbolic', _('Siguiente'), 'Next');
         if (this.variant === 'controls') {
             for (const button of [this._previousButton, this._playButton, this._nextButton])
                 button.child.icon_size = BIG_CONTROL_ICON_SIZE;
@@ -216,8 +217,8 @@ export class MediaWidget extends BaseWidget {
 
     _showIdle() {
         this._state = null;
-        this._title.text = 'Sin reproduccion';
-        this._artist.text = 'Abre un reproductor de musica';
+        this._title.text = _('Sin reproduccion');
+        this._artist.text = _('Abre un reproductor de musica');
         if (this._album)
             this._album.text = '';
         this._controls?.hide();

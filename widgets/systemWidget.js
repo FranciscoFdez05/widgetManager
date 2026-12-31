@@ -8,13 +8,17 @@
  * memoria, por lo que la lectura sincrona no bloquea la shell) y el espacio
  * de disco con Gio de forma asincrona, porque la ruta puede ser un montaje
  * de red que tarde en responder.
+ *
+ * Temperatura, red y GPU son filas opcionales que se activan en la
+ * configuracion del widget.
  */
 
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 
+import {formatRate, formatTemperature, networkRate, parseNetDev} from '../core/dockInfoModel.js';
+import {_, N_} from '../core/i18n.js';
 import {cpuUsage, formatBytes, parseCpuTimes, parseMeminfo} from '../core/systemParsers.js';
 import {makeBox} from '../shell/compat.js';
 import {pushSample} from '../core/widgetGraphics.js';
@@ -22,10 +26,10 @@ import {DiskUsageReader} from '../shell/diskUsage.js';
 import {createDrawingArea, drawGauge, drawLineChart, drawRing} from '../shell/drawing.js';
 import {isCancelledError} from '../shell/httpClient.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
+import {findCpuTemperature, findGpuUsage, readTextFile} from '../shell/sensors.js';
 import {BaseWidget} from './baseWidget.js';
 
 const MIN_INTERVAL_SECONDS = 1;
-const decoder = new TextDecoder();
 const RING_LINE_RATIO = 0.12;
 const GAUGE_LINE_RATIO = 0.22;
 // Mas fino que el anillo normal: el texto va dentro y necesita hueco.
@@ -34,6 +38,20 @@ const STACKED_RING_LINE_RATIO = 0.08;
 const GRAPH_SAMPLES = 60;
 // La RAM va en el color del texto para distinguirla de la CPU (acento).
 const GRAPH_SERIES = Object.freeze(['cpu', 'memory']);
+/** Filas siempre visibles y opcionales, con la opcion que las activa. */
+const METRICS = Object.freeze([
+    ['cpu', 'CPU', null],
+    ['memory', 'RAM', null],
+    ['disk', N_('Disco'), null],
+    ['temperature', N_('Temp.'), 'showTemperature'],
+    ['network', N_('Red'), 'showNetwork'],
+    ['gpu', 'GPU', 'showGpu'],
+]);
+// La barra de temperatura se llena a 100 grados, donde las CPU se frenan.
+const MAX_TEMPERATURE = 100;
+// La red no tiene un maximo conocido: la barra es relativa al pico visto,
+// con un suelo para que el trafico de fondo no la llene.
+const MIN_NETWORK_PEAK = 256 * 1024;
 
 /**
  * @param {number} fraction
@@ -41,16 +59,6 @@ const GRAPH_SERIES = Object.freeze(['cpu', 'memory']);
  */
 function formatPercent(fraction) {
     return `${Math.round(Math.min(Math.max(fraction, 0), 1) * 100)} %`;
-}
-
-/**
- * @param {string} path
- * @returns {string}
- * @throws {GLib.Error} Si no se puede leer.
- */
-function readTextFile(path) {
-    const [, contents] = GLib.file_get_contents(path);
-    return decoder.decode(contents);
 }
 
 export class SystemWidget extends BaseWidget {
@@ -72,12 +80,14 @@ export class SystemWidget extends BaseWidget {
             compact: (parent, title) => this._buildFigure(parent, title),
             gauges: (parent, title) => this._buildGauge(parent, title),
         }[this.variant] ?? ((parent, title) => this._buildRow(parent, title));
-        this._rows = {
-            cpu: build(box, 'CPU'),
-            memory: build(box, 'RAM'),
-            disk: build(box, 'Disco'),
-        };
+        this._rows = Object.fromEntries(this._visibleMetrics().map(([key, title]) => [key, build(box, title)]));
         return box;
+    }
+
+    /** @returns {Array<[string, string]>} Pares [clave, titulo] de las filas activas. */
+    _visibleMetrics() {
+        return METRICS.filter(([, , option]) => !option || this.config[option])
+            .map(([key, title]) => [key, _(title)]);
     }
 
     /**
@@ -155,7 +165,7 @@ export class SystemWidget extends BaseWidget {
         this._history = {cpu: [], memory: []};
         const legendColors = {cpu: this.theme.accentColor, memory: this.theme.foregroundColor};
         this._rows = {};
-        for (const [key, title] of [['cpu', 'CPU'], ['memory', 'RAM'], ['disk', 'Disco']]) {
+        for (const [key, title] of this._visibleMetrics()) {
             const item = makeBox(false, {x_expand: true});
             const style = legendColors[key] ? `color: ${legendColors[key]};` : '';
             item.add_child(new St.Label({text: `${title} `, style_class: 'wm-system-label', style}));
@@ -282,6 +292,12 @@ export class SystemWidget extends BaseWidget {
         this._updateCpu();
         this._updateMemory();
         this._updateDisk();
+        if (this._rows.temperature)
+            this._updateTemperature();
+        if (this._rows.network)
+            this._updateNetwork();
+        if (this._rows.gpu)
+            this._updateGpu();
         this._chart?.queue_repaint();
     }
 
@@ -323,6 +339,47 @@ export class SystemWidget extends BaseWidget {
         });
     }
 
+    _updateTemperature() {
+        try {
+            this._temperaturePath ??= findCpuTemperature();
+            if (!this._temperaturePath)
+                throw new Error('No se encuentra el sensor de la CPU');
+            const degrees = Number(readTextFile(this._temperaturePath)) / 1000;
+            const text = formatTemperature(degrees);
+            this._setRow(this._rows.temperature, degrees / MAX_TEMPERATURE, text, text);
+        } catch (error) {
+            this._showError(this._rows.temperature, error);
+        }
+    }
+
+    _updateNetwork() {
+        try {
+            const current = {...parseNetDev(readTextFile('/proc/net/dev')), time: Date.now()};
+            const previous = this._previousNetwork;
+            this._previousNetwork = current;
+            if (!previous)
+                return;
+            const {down, up} = networkRate(previous, current, (current.time - previous.time) / 1000);
+            this._networkPeak = Math.max(this._networkPeak ?? MIN_NETWORK_PEAK, down, up);
+            this._setRow(this._rows.network, Math.max(down, up) / this._networkPeak,
+                `↓ ${formatRate(down)}  ↑ ${formatRate(up)}`, formatRate(Math.max(down, up)));
+        } catch (error) {
+            this._showError(this._rows.network, error);
+        }
+    }
+
+    _updateGpu() {
+        try {
+            this._gpuPath ??= findGpuUsage();
+            if (!this._gpuPath)
+                throw new Error('El controlador de la GPU no informa de su uso');
+            const fraction = Number(readTextFile(this._gpuPath)) / 100;
+            this._setRow(this._rows.gpu, fraction, formatPercent(fraction));
+        } catch (error) {
+            this._showError(this._rows.gpu, error);
+        }
+    }
+
     /**
      * Las barras muestran el detalle en bytes; los anillos y el modelo
      * compacto, el porcentaje.
@@ -331,10 +388,11 @@ export class SystemWidget extends BaseWidget {
      *     historyKey?: string | null}} row
      * @param {number} fraction
      * @param {string} detail
+     * @param {string} [short] - Texto fuera de las barras; por defecto, el porcentaje.
      */
-    _setRow(row, fraction, detail) {
+    _setRow(row, fraction, detail, short) {
         const value = Math.min(Math.max(fraction, 0), 1);
-        row.value.text = row.fill ? detail : formatPercent(value);
+        row.value.text = row.fill ? detail : short ?? formatPercent(value);
         if (row.fill)
             row.fill.scale_x = value;
         if (row.ring) {

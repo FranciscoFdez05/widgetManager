@@ -11,36 +11,37 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {_, N_} from '../core/i18n.js';
 import {toggleIslandItem} from '../core/shellStyles.js';
 import {choiceRow, colorRow, group, navigationRow, spinRow, switchRow} from './rows.js';
 import {TopBarPreview} from './topBarPreview.js';
 
 const PANEL_STYLE_CHOICES = [
-    ['docked', 'Pegada arriba'],
-    ['floating', 'En bloque (flotante)'],
+    ['docked', N_('Pegada arriba')],
+    ['floating', N_('En bloque (flotante)')],
 ];
 
 const CLOCK_POSITIONS = [
-    ['left', 'Izquierda'],
-    ['center', 'Centro'],
-    ['right', 'Derecha'],
+    ['left', N_('Izquierda')],
+    ['center', N_('Centro')],
+    ['right', N_('Derecha')],
 ];
 
 /** Claves de org.gnome.desktop.interface que controlan el texto del reloj. */
 const SYSTEM_CLOCK_SWITCHES = [
-    ['clock-show-weekday', 'Dia de la semana'],
-    ['clock-show-date', 'Fecha'],
-    ['clock-show-seconds', 'Segundos'],
+    ['clock-show-weekday', N_('Dia de la semana')],
+    ['clock-show-date', N_('Fecha')],
+    ['clock-show-seconds', N_('Segundos')],
 ];
 
 /** Elementos que pueden llevar isla, en el orden en que aparecen en la barra. */
 const ISLAND_CHOICES = [
-    ['appMenu', 'Menu de aplicaciones'],
-    ['activities', 'Actividades'],
-    ['clock', 'Reloj'],
-    ['a11y', 'Accesibilidad'],
-    ['keyboard', 'Distribucion de teclado'],
-    ['quickSettings', 'Ajustes rapidos', 'Red, sonido, bateria y apagado en una sola pildora'],
+    ['appMenu', N_('Menu de aplicaciones')],
+    ['activities', N_('Actividades')],
+    ['clock', N_('Reloj')],
+    ['a11y', N_('Accesibilidad')],
+    ['keyboard', N_('Distribucion de teclado')],
+    ['quickSettings', N_('Ajustes rapidos'), N_('Red, sonido, bateria y apagado en una sola pildora')],
 ];
 
 const PERCENT_SLIDER_WIDTH = 220;
@@ -50,7 +51,7 @@ const PERCENT_SLIDER_WIDTH = 220;
  * @returns {Adw.PreferencesPage}
  */
 export function buildTopBarPage(settings) {
-    const page = new Adw.PreferencesPage({title: 'Barra superior', icon_name: 'go-top-symbolic'});
+    const page = new Adw.PreferencesPage({title: _('Barra superior'), icon_name: 'go-top-symbolic'});
     const preview = new TopBarPreview(settings);
 
     page.add(buildPreviewGroup(preview));
@@ -61,31 +62,31 @@ export function buildTopBarPage(settings) {
 
     // Las opciones de estilo van en subpaginas, al estilo de ArcMenu; la
     // vista previa y el contenido quedan a la vista por ser lo mas usado.
-    const lookGroup = group('Que aspecto debe tener la barra');
+    const lookGroup = group(_('Que aspecto debe tener la barra'));
     const floatingRow = navigationRow({
         iconName: 'view-fullscreen-symbolic',
-        title: 'Bloque flotante',
-        subtitle: 'Separacion con los bordes, esquinas, sombra y borde',
+        title: _('Bloque flotante'),
+        subtitle: _('Separacion con los bordes, esquinas, sombra y borde'),
         buildContent: () => withPreview(settings, buildFloatingGroup(settings)),
     });
     const lookRows = [
         navigationRow({
             iconName: 'preferences-system-symbolic',
-            title: 'Forma',
-            subtitle: 'Pegada arriba o en bloque, y altura',
+            title: _('Forma'),
+            subtitle: _('Pegada arriba o en bloque, y altura'),
             buildContent: () => withPreview(settings, buildShapeGroup(settings)),
         }),
         floatingRow,
         navigationRow({
             iconName: 'applications-graphics-symbolic',
-            title: 'Fondo',
-            subtitle: 'Color, opacidad y transparencia dinamica',
+            title: _('Fondo'),
+            subtitle: _('Color, opacidad y transparencia dinamica'),
             buildContent: () => withPreview(settings, buildBackgroundGroup(settings)),
         }),
         navigationRow({
             iconName: 'view-app-grid-symbolic',
-            title: 'Islas',
-            subtitle: 'Fondo propio para cada elemento de la barra',
+            title: _('Islas'),
+            subtitle: _('Fondo propio para cada elemento de la barra'),
             buildContent: () => withPreview(settings, buildIslandGroup(settings)),
         }),
     ];
@@ -120,8 +121,8 @@ function withPreview(settings, settingsGroup) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildPreviewGroup(preview) {
-    const previewGroup = group('Vista previa',
-        'Se actualiza con cada ajuste. El boton de la derecha simula una ventana maximizada.');
+    const previewGroup = group(_('Vista previa'),
+        _('Se actualiza con cada ajuste. El boton de la derecha simula una ventana maximizada.'));
     previewGroup.header_suffix = preview.windowToggle;
     previewGroup.add(preview.widget);
     return previewGroup;
@@ -133,9 +134,9 @@ function buildPreviewGroup(preview) {
  */
 function buildMainGroup(settings) {
     const mainGroup = group('',
-        'Si otra extension (Just Perfection, Blur my Shell) tambien modifica la barra, los ajustes pueden pisarse entre si.');
-    mainGroup.add(switchRow(settings, 'topbar-enabled', 'Personalizar la barra superior',
-        'Desactivado, se usa la barra del tema sin cambios'));
+        _('Si otra extension (Just Perfection, Blur my Shell) tambien modifica la barra, los ajustes pueden pisarse entre si.'));
+    mainGroup.add(switchRow(settings, 'topbar-enabled', _('Personalizar la barra superior'),
+        _('Desactivado, se usa la barra del tema sin cambios')));
     return mainGroup;
 }
 
@@ -149,19 +150,19 @@ function buildMainGroup(settings) {
  * @returns {Adw.PreferencesGroup & {customRows: Array<Gtk.Widget>}}
  */
 function buildContentGroup(settings, interfaceSettings) {
-    const contentGroup = group('Que mostrar', 'Elementos visibles en la barra y su posicion.');
+    const contentGroup = group(_('Que mostrar'), _('Elementos visibles en la barra y su posicion.'));
     const customRows = [
-        switchRow(settings, 'topbar-show-activities', 'Actividades', 'Boton de espacios de trabajo, a la izquierda'),
+        switchRow(settings, 'topbar-show-activities', _('Actividades'), _('Boton de espacios de trabajo, a la izquierda')),
         buildClockRow(settings, interfaceSettings),
-        switchRow(settings, 'topbar-show-quick-settings', 'Ajustes rapidos', 'Red, sonido, bateria y apagado'),
-        switchRow(settings, 'topbar-show-keyboard', 'Distribucion de teclado',
-            'GNOME solo la muestra si hay mas de una distribucion configurada'),
-        switchRow(settings, 'topbar-show-a11y', 'Menu de accesibilidad',
-            'GNOME solo lo muestra si esta activado en Ajustes > Accesibilidad'),
+        switchRow(settings, 'topbar-show-quick-settings', _('Ajustes rapidos'), _('Red, sonido, bateria y apagado')),
+        switchRow(settings, 'topbar-show-keyboard', _('Distribucion de teclado'),
+            _('GNOME solo la muestra si hay mas de una distribucion configurada')),
+        switchRow(settings, 'topbar-show-a11y', _('Menu de accesibilidad'),
+            _('GNOME solo lo muestra si esta activado en Ajustes > Accesibilidad')),
     ];
     customRows.forEach(row => contentGroup.add(row));
-    contentGroup.add(switchRow(settings, 'appmenu-enabled', 'Menu de aplicaciones',
-        'Diseno, icono y posicion en la pestana Menu'));
+    contentGroup.add(switchRow(settings, 'appmenu-enabled', _('Menu de aplicaciones'),
+        _('Diseno, icono y posicion en la pestana Menu')));
     contentGroup.customRows = customRows;
     return contentGroup;
 }
@@ -176,15 +177,15 @@ function buildContentGroup(settings, interfaceSettings) {
  */
 function buildClockRow(settings, interfaceSettings) {
     const row = new Adw.ExpanderRow({
-        title: 'Reloj',
-        subtitle: 'Posicion y formato',
+        title: _('Reloj'),
+        subtitle: _('Posicion y formato'),
         show_enable_switch: true,
     });
     settings.bind('topbar-show-clock', row, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
     row.add_row(choiceRow({
         settings,
         key: 'topbar-clock-position',
-        title: 'Posicion',
+        title: _('Posicion'),
         choices: CLOCK_POSITIONS,
         read: () => settings.get_string('topbar-clock-position'),
         write: value => settings.set_string('topbar-clock-position', value),
@@ -193,7 +194,7 @@ function buildClockRow(settings, interfaceSettings) {
     // extension, asi que se edita la clave original y afecta a toda la sesion.
     if (interfaceSettings) {
         for (const [key, title] of SYSTEM_CLOCK_SWITCHES)
-            row.add_row(switchRow(interfaceSettings, key, title, 'Ajuste del sistema'));
+            row.add_row(switchRow(interfaceSettings, key, _(title), _('Ajuste del sistema')));
     }
     return row;
 }
@@ -203,18 +204,18 @@ function buildClockRow(settings, interfaceSettings) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildShapeGroup(settings) {
-    const shapeGroup = group('Forma');
+    const shapeGroup = group(_('Forma'));
     shapeGroup.add(choiceRow({
         settings,
         key: 'topbar-style',
-        title: 'Estilo',
-        subtitle: 'En bloque, la barra se separa de los bordes con esquinas redondeadas',
+        title: _('Estilo'),
+        subtitle: _('En bloque, la barra se separa de los bordes con esquinas redondeadas'),
         choices: PANEL_STYLE_CHOICES,
         read: () => settings.get_string('topbar-style'),
         write: value => settings.set_string('topbar-style', value),
     }));
-    shapeGroup.add(spinRow(settings, 'topbar-height', 'Altura (px)', {lower: 0, upper: 64, step: 1},
-        '0 = la del tema'));
+    shapeGroup.add(spinRow(settings, 'topbar-height', _('Altura (px)'), {lower: 0, upper: 64, step: 1},
+        _('0 = la del tema')));
     return shapeGroup;
 }
 
@@ -223,16 +224,16 @@ function buildShapeGroup(settings) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildFloatingGroup(settings) {
-    const floatingGroup = group('Bloque flotante');
-    floatingGroup.add(spinRow(settings, 'topbar-margin', 'Separacion con los bordes (px)', {lower: 0, upper: 48, step: 1}));
-    floatingGroup.add(spinRow(settings, 'topbar-radius', 'Radio de las esquinas (px)', {lower: 0, upper: 32, step: 1}));
-    floatingGroup.add(switchRow(settings, 'topbar-shadow', 'Sombra'));
+    const floatingGroup = group(_('Bloque flotante'));
+    floatingGroup.add(spinRow(settings, 'topbar-margin', _('Separacion con los bordes (px)'), {lower: 0, upper: 48, step: 1}));
+    floatingGroup.add(spinRow(settings, 'topbar-radius', _('Radio de las esquinas (px)'), {lower: 0, upper: 32, step: 1}));
+    floatingGroup.add(switchRow(settings, 'topbar-shadow', _('Sombra')));
 
-    const borderRow = new Adw.ExpanderRow({title: 'Borde', subtitle: 'Grosor, color y opacidad'});
-    borderRow.add_row(spinRow(settings, 'topbar-border-width', 'Grosor (px)', {lower: 0, upper: 6, step: 1},
-        '0 = sin borde'));
-    borderRow.add_row(colorRow(settings, 'topbar-border-color', 'Color'));
-    borderRow.add_row(percentRow(settings, 'topbar-border-opacity', 'Opacidad'));
+    const borderRow = new Adw.ExpanderRow({title: _('Borde'), subtitle: _('Grosor, color y opacidad')});
+    borderRow.add_row(spinRow(settings, 'topbar-border-width', _('Grosor (px)'), {lower: 0, upper: 6, step: 1},
+        _('0 = sin borde')));
+    borderRow.add_row(colorRow(settings, 'topbar-border-color', _('Color')));
+    borderRow.add_row(percentRow(settings, 'topbar-border-opacity', _('Opacidad')));
     floatingGroup.add(borderRow);
     return floatingGroup;
 }
@@ -242,17 +243,17 @@ function buildFloatingGroup(settings) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildBackgroundGroup(settings) {
-    const backgroundGroup = group('Fondo');
-    backgroundGroup.add(colorRow(settings, 'topbar-color', 'Color'));
-    backgroundGroup.add(percentRow(settings, 'topbar-opacity', 'Opacidad', '0 % = totalmente transparente'));
+    const backgroundGroup = group(_('Fondo'));
+    backgroundGroup.add(colorRow(settings, 'topbar-color', _('Color')));
+    backgroundGroup.add(percentRow(settings, 'topbar-opacity', _('Opacidad'), _('0 % = totalmente transparente')));
 
     const dynamicRow = new Adw.ExpanderRow({
-        title: 'Transparencia dinamica',
-        subtitle: 'Otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar)',
+        title: _('Transparencia dinamica'),
+        subtitle: _('Otra opacidad cuando una ventana toca la barra (por ejemplo, al maximizar)'),
         show_enable_switch: true,
     });
     settings.bind('topbar-dynamic-opacity', dynamicRow, 'enable-expansion', Gio.SettingsBindFlags.DEFAULT);
-    dynamicRow.add_row(percentRow(settings, 'topbar-window-opacity', 'Opacidad con una ventana'));
+    dynamicRow.add_row(percentRow(settings, 'topbar-window-opacity', _('Opacidad con una ventana')));
     backgroundGroup.add(dynamicRow);
     return backgroundGroup;
 }
@@ -265,16 +266,16 @@ function buildBackgroundGroup(settings) {
  * @returns {Adw.PreferencesGroup}
  */
 function buildIslandGroup(settings) {
-    const islandGroup = group('Islas',
-        'Fondo propio para cada elemento. Con la opacidad de la barra al 0 % quedan como pildoras sueltas.');
+    const islandGroup = group(_('Islas'),
+        _('Fondo propio para cada elemento. Con la opacidad de la barra al 0 % quedan como pildoras sueltas.'));
     for (const [item, title, subtitle = ''] of ISLAND_CHOICES)
-        islandGroup.add(islandSwitchRow(settings, item, title, subtitle));
+        islandGroup.add(islandSwitchRow(settings, item, _(title), _(subtitle)));
 
-    const styleRow = new Adw.ExpanderRow({title: 'Aspecto de las islas', subtitle: 'Color, opacidad y esquinas'});
-    styleRow.add_row(colorRow(settings, 'topbar-island-color', 'Color'));
-    styleRow.add_row(percentRow(settings, 'topbar-island-opacity', 'Opacidad'));
-    styleRow.add_row(spinRow(settings, 'topbar-island-radius', 'Radio de las esquinas (px)',
-        {lower: 0, upper: 99, step: 1}, '99 = pildora'));
+    const styleRow = new Adw.ExpanderRow({title: _('Aspecto de las islas'), subtitle: _('Color, opacidad y esquinas')});
+    styleRow.add_row(colorRow(settings, 'topbar-island-color', _('Color')));
+    styleRow.add_row(percentRow(settings, 'topbar-island-opacity', _('Opacidad')));
+    styleRow.add_row(spinRow(settings, 'topbar-island-radius', _('Radio de las esquinas (px)'),
+        {lower: 0, upper: 99, step: 1}, _('99 = pildora')));
     islandGroup.add(styleRow);
     return islandGroup;
 }

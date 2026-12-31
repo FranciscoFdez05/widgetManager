@@ -12,6 +12,7 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
+import {_, N_} from '../core/i18n.js';
 import {buildForecastPageUrl, buildForecastUrl, parseForecast, weatherCodeInfo} from '../core/weatherModel.js';
 import {makeBox} from '../shell/compat.js';
 import {DEFAULT_APPS} from '../shell/launcher.js';
@@ -28,9 +29,9 @@ const MINIMAL_FONT_RATIO = 0.42;
 /** Modelos que no muestran horas de prevision. */
 const NO_HOURLY_VARIANTS = new Set(['compact', 'detailed', 'minimal']);
 const DETAIL_ROWS = Object.freeze([
-    ['apparentTemperature', 'Sensacion'],
-    ['humidity', 'Humedad'],
-    ['windSpeed', 'Viento'],
+    ['apparentTemperature', N_('Sensacion')],
+    ['humidity', N_('Humedad')],
+    ['windSpeed', N_('Viento')],
 ]);
 
 export class WeatherWidget extends BaseWidget {
@@ -81,7 +82,7 @@ export class WeatherWidget extends BaseWidget {
         const rows = makeBox(true, {x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.END});
         for (const [key, title] of DETAIL_ROWS) {
             const row = makeBox(false, {x_expand: true, style_class: 'wm-weather-detail'});
-            row.add_child(new St.Label({text: title, style_class: 'wm-weather-condition', x_expand: true}));
+            row.add_child(new St.Label({text: _(title), style_class: 'wm-weather-condition', x_expand: true}));
             this._details[key] = new St.Label({text: '--', style_class: 'wm-weather-detail-value'});
             row.add_child(this._details[key]);
             rows.add_child(row);
@@ -264,7 +265,7 @@ export class WeatherWidget extends BaseWidget {
      * @param {Error} error
      */
     _showError(error) {
-        this._condition.text = 'Sin datos';
+        this._condition.text = _('Sin datos');
         if (this._range)
             this._range.text = '';
         console.warn(`[widget-manager] Tiempo (${this.config.city}): ${error.message}`);

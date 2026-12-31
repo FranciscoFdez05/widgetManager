@@ -1,9 +1,12 @@
 /**
  * Perfiles de disposicion guardados con nombre. Modulo puro.
  *
- * Se guardan como JSON `{nombre: disposicion}` en la clave `profiles`.
+ * Se guardan como JSON `{nombre: disposicion}` en la clave `profiles`. Una
+ * disposicion puede llevar ademas `settings`, con los ajustes de apariencia,
+ * barra, menu y dock en formato de texto de GVariant.
  */
 
+import {_} from './i18n.js';
 import {LayoutError, parseLayout, serializeLayout} from './layoutModel.js';
 
 export const MAX_PROFILE_NAME = 40;
@@ -38,7 +41,7 @@ export function parseProfiles(json) {
     const profiles = {};
     for (const [name, layout] of Object.entries(raw)) {
         try {
-            profiles[name] = parseLayout(JSON.stringify(layout));
+            profiles[name] = withSettings(parseLayout(JSON.stringify(layout)), layout?.settings);
         } catch (error) {
             if (!(error instanceof LayoutError))
                 throw error;
@@ -54,8 +57,20 @@ export function parseProfiles(json) {
 export function serializeProfiles(profiles) {
     const plain = {};
     for (const [name, layout] of Object.entries(profiles))
-        plain[name] = JSON.parse(serializeLayout(layout));
+        plain[name] = withSettings(JSON.parse(serializeLayout(layout)), layout.settings);
     return JSON.stringify(plain);
+}
+
+/**
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {unknown} settings - Mapa clave -> valor en texto; lo demas se descarta.
+ * @returns {import('./layoutModel.js').Layout & {settings?: Record<string, string>}}
+ */
+function withSettings(layout, settings) {
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings))
+        return layout;
+    const valid = Object.entries(settings).filter(([, value]) => typeof value === 'string');
+    return {...layout, settings: Object.fromEntries(valid)};
 }
 
 /**
@@ -66,9 +81,9 @@ export function serializeProfiles(profiles) {
 export function normalizeProfileName(name) {
     const clean = (name ?? '').replace(/\s+/g, ' ').trim();
     if (!clean)
-        throw new ProfileError('El perfil necesita un nombre');
+        throw new ProfileError(_('El perfil necesita un nombre'));
     if (clean.length > MAX_PROFILE_NAME)
-        throw new ProfileError(`El nombre no puede pasar de ${MAX_PROFILE_NAME} caracteres`);
+        throw new ProfileError(_`El nombre no puede pasar de ${MAX_PROFILE_NAME} caracteres`);
     return clean;
 }
 
@@ -84,7 +99,7 @@ export function normalizeProfileName(name) {
 export function saveProfile(profiles, name, layout) {
     const clean = normalizeProfileName(name);
     if (!(clean in profiles) && Object.keys(profiles).length >= MAX_PROFILES)
-        throw new ProfileError(`Como maximo ${MAX_PROFILES} perfiles`);
+        throw new ProfileError(_`Como maximo ${MAX_PROFILES} perfiles`);
     return {...profiles, [clean]: layout};
 }
 

@@ -13,6 +13,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
+import {_} from '../core/i18n.js';
 import {
     buildInstallCommand,
     CALENDAR_DESKTOP_IDS,
@@ -55,12 +56,12 @@ export class DependenciesGroup {
         this._installing = false;
 
         this.group = new Adw.PreferencesGroup({
-            title: 'Dependencias',
-            description: 'Aplicaciones y ajustes del sistema que completan algunas funciones. La extension funciona sin ellas.',
+            title: _('Dependencias'),
+            description: _('Aplicaciones y ajustes del sistema que completan algunas funciones. La extension funciona sin ellas.'),
         });
         const refreshButton = new Gtk.Button({
             icon_name: 'view-refresh-symbolic',
-            tooltip_text: 'Comprobar de nuevo',
+            tooltip_text: _('Comprobar de nuevo'),
             valign: Gtk.Align.CENTER,
             css_classes: ['flat'],
         });
@@ -96,7 +97,7 @@ export class DependenciesGroup {
      * @returns {Adw.ActionRow}
      */
     _buildRow(dependency) {
-        const row = new Adw.ActionRow({title: dependency.title});
+        const row = new Adw.ActionRow({title: _(dependency.title)});
         const icon = new Gtk.Image({icon_name: UNKNOWN_ICON});
         row.add_prefix(icon);
         const button = new Gtk.Button({valign: Gtk.Align.CENTER, visible: false});
@@ -113,7 +114,7 @@ export class DependenciesGroup {
         const {row, icon, button} = this._rows.get(dependency.id);
         const state = this._states.get(dependency.id) ?? null;
         icon.icon_name = STATE_ICONS[state] ?? UNKNOWN_ICON;
-        row.subtitle = `${dependency.purpose}. ${describeState(dependency, state, this._states)}`;
+        row.subtitle = `${_(dependency.purpose)}. ${describeState(dependency, state, this._states)}`;
 
         const action = this._rowAction(dependency.id, state);
         button.visible = action !== null;
@@ -128,10 +129,10 @@ export class DependenciesGroup {
      */
     _rowAction(id, state) {
         if (id === 'dock' && state === DependencyState.DISABLED && this._dock?.canChange)
-            return 'Activar';
+            return _('Activar');
         if (id === 'weatherLocation' && state === DependencyState.MISSING &&
             this._states.get('weatherApp') === DependencyState.OK)
-            return 'Abrir Tiempo';
+            return _('Abrir Tiempo');
         return null;
     }
 
@@ -168,26 +169,26 @@ export class DependenciesGroup {
 
     async _enableDock() {
         if (!await this._dock.setActive(true))
-            this._toast(`GNOME Shell no permitio activar ${this._dock.name}`);
+            this._toast(_`GNOME Shell no permitio activar ${this._dock.name}`);
     }
 
     _openWeatherApp() {
         const app = findDesktopApp(WEATHER_DESKTOP_IDS);
         try {
             app?.launch([], null);
-            this._toast('Anade tu ciudad en Tiempo y pulsa "Comprobar de nuevo"');
+            this._toast(_('Anade tu ciudad en Tiempo y pulsa "Comprobar de nuevo"'));
         } catch (error) {
             if (!(error instanceof GLib.Error))
                 throw error;
-            this._toast(`No se pudo abrir Tiempo: ${error.message}`);
+            this._toast(_`No se pudo abrir Tiempo: ${error.message}`);
         }
     }
 
     /** @returns {Adw.ActionRow} */
     _buildInstallRow() {
-        this._installRow = new Adw.ActionRow({title: 'Instalar lo que falta'});
+        this._installRow = new Adw.ActionRow({title: _('Instalar lo que falta')});
         this._installButton = new Gtk.Button({
-            label: 'Instalar',
+            label: _('Instalar'),
             valign: Gtk.Align.CENTER,
             css_classes: ['suggested-action'],
         });
@@ -202,12 +203,12 @@ export class DependenciesGroup {
         const packages = packagesToInstall(DEPENDENCIES, this._states);
         const hasTools = GLib.find_program_in_path('pkexec') && GLib.find_program_in_path('apt-get');
         if (packages.length === 0) {
-            this._installRow.subtitle = 'No falta ningun paquete';
+            this._installRow.subtitle = _('No falta ningun paquete');
         } else if (!hasTools) {
-            this._installRow.subtitle = `Sin apt ni pkexec no se puede instalar desde aqui. Instala a mano: ${packages.join(' ')}`;
+            this._installRow.subtitle = _`Sin apt ni pkexec no se puede instalar desde aqui. Instala a mano: ${packages.join(' ')}`;
         } else {
-            this._installRow.subtitle = `Con apt: ${packages.join(', ')}. Pedira la contrasena de administrador. ` +
-                'Si apt no los encuentra, ejecuta antes "sudo apt update"';
+            this._installRow.subtitle = _`Con apt: ${packages.join(', ')}. Pedira la contrasena de administrador. ` +
+                _('Si apt no los encuentra, ejecuta antes "sudo apt update"');
         }
         this._installButton.sensitive = packages.length > 0 && Boolean(hasTools);
     }
@@ -225,27 +226,27 @@ export class DependenciesGroup {
 
         this._installing = true;
         this._installButton.sensitive = false;
-        this._installButton.label = 'Instalando...';
+        this._installButton.label = _('Instalando...');
         try {
             const {success, exitStatus, output} = await runCommand(command, INSTALL_TIMEOUT_SECONDS);
             if (success) {
                 // Una extension de dock recien instalada no la ve GNOME Shell
                 // hasta que se vuelve a entrar en la sesion.
-                this._toast('Dependencias instaladas. Si se instalo el dock, cierra sesion y vuelve a entrar');
+                this._toast(_('Dependencias instaladas. Si se instalo el dock, cierra sesion y vuelve a entrar'));
             } else {
                 const reason = exitStatus === null
-                    ? `Tiempo agotado (${INSTALL_TIMEOUT_SECONDS} s)`
+                    ? _`Tiempo agotado (${INSTALL_TIMEOUT_SECONDS} s)`
                     : describeInstallFailure(exitStatus, output);
                 this._installRow.subtitle = reason;
-                this._toast(`No se pudo instalar: ${reason}`);
+                this._toast(_`No se pudo instalar: ${reason}`);
             }
         } catch (error) {
             if (!(error instanceof GLib.Error))
                 throw error;
-            this._toast(`No se pudo lanzar la instalacion: ${error.message}`);
+            this._toast(_`No se pudo lanzar la instalacion: ${error.message}`);
         } finally {
             this._installing = false;
-            this._installButton.label = 'Instalar';
+            this._installButton.label = _('Instalar');
             this.refresh();
         }
     }
@@ -261,17 +262,17 @@ export class DependenciesGroup {
  */
 function describeState(dependency, state, states) {
     if (state === null)
-        return 'No se pudo comprobar.';
+        return _('No se pudo comprobar.');
     if (state === DependencyState.OK)
-        return 'Correcto.';
+        return _('Correcto.');
     if (state === DependencyState.DISABLED)
-        return 'Instalado pero desactivado.';
+        return _('Instalado pero desactivado.');
     if (dependency.id === 'weatherLocation') {
         return states.get('weatherApp') === DependencyState.OK
-            ? 'Sin ubicacion: anade tu ciudad en Tiempo.'
-            : 'Instala antes GNOME Tiempo.';
+            ? _('Sin ubicacion: anade tu ciudad en Tiempo.')
+            : _('Instala antes GNOME Tiempo.');
     }
-    return `Falta (paquete ${dependency.packageName}).`;
+    return _`Falta (paquete ${dependency.packageName}).`;
 }
 
 /**

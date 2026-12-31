@@ -10,6 +10,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import {_} from '../core/i18n.js';
 import {buildContributionsUrl, computeStreaks, lastWeeks, parseContributions} from '../core/githubContributions.js';
 import {hexToRgba} from '../core/theme.js';
 import {makeBox} from '../shell/compat.js';
@@ -77,7 +78,7 @@ export class GithubWidget extends BaseWidget {
             this._total = new St.Label({style_class: 'wm-github-total wm-github-streak', text: '--',
                 style: `color: ${this.theme.accentColor};`, y_expand: true, y_align: Clutter.ActorAlign.END});
             root.add_child(this._total);
-            root.add_child(new St.Label({text: 'dias seguidos contribuyendo', style_class: 'wm-github-detail'}));
+            root.add_child(new St.Label({text: _('dias seguidos contribuyendo'), style_class: 'wm-github-detail'}));
         } else {
             this._week = makeBox(false, {style_class: 'wm-github-week-row', x_expand: true, y_expand: true});
             root.add_child(this._week);
@@ -100,7 +101,7 @@ export class GithubWidget extends BaseWidget {
         try {
             url = buildContributionsUrl(this.config.username);
         } catch {
-            this._showMessage('Indica tu usuario en Preferencias > Widgets');
+            this._showMessage(_('Indica tu usuario en Preferencias > Widgets'));
             return;
         }
         this._url = url;
@@ -128,7 +129,7 @@ export class GithubWidget extends BaseWidget {
             this._render(parseContributions(html));
             this._scheduleNext(url, REFRESH_SECONDS);
         }, error => {
-            this._showMessage('Sin datos de GitHub');
+            this._showMessage(_('Sin datos de GitHub'));
             console.warn(`[widget-manager] GitHub: ${error.message}`);
             this._scheduleNext(url, RETRY_SECONDS);
         });
@@ -164,7 +165,7 @@ export class GithubWidget extends BaseWidget {
             return;
         }
         this._total.text = total === null ? String(days.filter(day => day.level > 0).length) : String(total);
-        this._streaks.text = `Racha ${streaks.current}d · maxima ${streaks.longest}d`;
+        this._streaks.text = _`Racha ${streaks.current}d · maxima ${streaks.longest}d`;
         this._stats.visible = this.variant !== 'heatmap';
         if (this.variant === 'stats')
             return;
@@ -198,10 +199,10 @@ export class GithubWidget extends BaseWidget {
      * @param {{current: number, longest: number}} streaks
      */
     _renderSummary(total, days, today, streaks) {
-        const totalText = total === null ? '' : ` · ${total} en 12 meses`;
+        const totalText = total === null ? '' : _` · ${total} en 12 meses`;
         if (this.variant === 'streak') {
             this._total.text = String(streaks.current);
-            this._streaks.text = `Maxima ${streaks.longest}d${totalText}`;
+            this._streaks.text = _`Maxima ${streaks.longest}d${totalText}`;
             return;
         }
 
@@ -210,7 +211,7 @@ export class GithubWidget extends BaseWidget {
         for (const day of recent)
             this._week.add_child(this._buildWeekDay(day));
         const active = recent.filter(day => day.level > 0).length;
-        this._streaks.text = `${active} de ${recent.length} dias con actividad`;
+        this._streaks.text = _`${active} de ${recent.length} dias con actividad`;
     }
 
     /**

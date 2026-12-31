@@ -12,6 +12,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
+import {_} from '../core/i18n.js';
 import {clockHandAngles} from '../core/widgetGraphics.js';
 import {dayOffsetLabel, isDaytime, parseZoneList, zoneLabel} from '../core/worldClock.js';
 import {makeBox} from '../shell/compat.js';
@@ -50,7 +51,7 @@ export class WorldClockWidget extends BaseWidget {
             this._rows.push(record);
         }
         if (this._rows.length === 0)
-            root.add_child(new St.Label({text: 'Sin zonas validas', style_class: 'wm-world-city'}));
+            root.add_child(new St.Label({text: _('Sin zonas validas'), style_class: 'wm-world-city'}));
         return root;
     }
 

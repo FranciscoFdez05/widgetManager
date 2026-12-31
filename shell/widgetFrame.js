@@ -17,6 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {PLACEMENT_MODES} from '../core/freePlacement.js';
+import {_, N_} from '../core/i18n.js';
 import {RESIZE_HANDLES, resizeRect} from '../core/resizeGeometry.js';
 import {buildCardStyle} from '../core/theme.js';
 import {CARD_STYLES} from '../core/widgetCatalog.js';
@@ -44,35 +45,35 @@ const SIDE_HANDLES = Object.freeze(['n', 's', 'e', 'w']);
  * controlador (ver DesktopController.onAction).
  */
 const SIZE_SECTION = Object.freeze({
-    title: 'Tamano',
+    title: N_('Tamano'),
     items: [
-        ['Pequeno (2x2)', {kind: 'size', preset: 'small'}],
-        ['Mediano (4x2)', {kind: 'size', preset: 'medium'}],
-        ['Grande (4x4)', {kind: 'size', preset: 'large'}],
-        ['Ancho (6x2)', {kind: 'size', preset: 'wide'}],
-        ['Alto (2x4)', {kind: 'size', preset: 'tall'}],
-        ['Muy grande (6x4)', {kind: 'size', preset: 'xlarge'}],
+        [N_('Pequeno (2x2)'), {kind: 'size', preset: 'small'}],
+        [N_('Mediano (4x2)'), {kind: 'size', preset: 'medium'}],
+        [N_('Grande (4x4)'), {kind: 'size', preset: 'large'}],
+        [N_('Ancho (6x2)'), {kind: 'size', preset: 'wide'}],
+        [N_('Alto (2x4)'), {kind: 'size', preset: 'tall'}],
+        [N_('Muy grande (6x4)'), {kind: 'size', preset: 'xlarge'}],
     ],
 });
 
 /** Secciones que solo tienen sentido con la rejilla. */
 const GRID_SECTIONS = Object.freeze([
     {
-        title: 'Alinear fila con este',
+        title: N_('Alinear fila con este'),
         items: [
-            ['Arriba', {kind: 'align', axis: 'row', mode: 'start'}],
-            ['Centro', {kind: 'align', axis: 'row', mode: 'center'}],
-            ['Abajo', {kind: 'align', axis: 'row', mode: 'end'}],
-            ['Igualar altura', {kind: 'equalize', axis: 'row'}],
+            [N_('Arriba'), {kind: 'align', axis: 'row', mode: 'start'}],
+            [N_('Centro'), {kind: 'align', axis: 'row', mode: 'center'}],
+            [N_('Abajo'), {kind: 'align', axis: 'row', mode: 'end'}],
+            [N_('Igualar altura'), {kind: 'equalize', axis: 'row'}],
         ],
     },
     {
-        title: 'Alinear columna con este',
+        title: N_('Alinear columna con este'),
         items: [
-            ['Izquierda', {kind: 'align', axis: 'column', mode: 'start'}],
-            ['Centro', {kind: 'align', axis: 'column', mode: 'center'}],
-            ['Derecha', {kind: 'align', axis: 'column', mode: 'end'}],
-            ['Igualar anchura', {kind: 'equalize', axis: 'column'}],
+            [N_('Izquierda'), {kind: 'align', axis: 'column', mode: 'start'}],
+            [N_('Centro'), {kind: 'align', axis: 'column', mode: 'center'}],
+            [N_('Derecha'), {kind: 'align', axis: 'column', mode: 'end'}],
+            [N_('Igualar anchura'), {kind: 'equalize', axis: 'column'}],
         ],
     },
 ]);
@@ -80,10 +81,10 @@ const GRID_SECTIONS = Object.freeze([
 /** Secciones que solo tienen sentido en modo libre, donde hay solapes. */
 const FREE_SECTIONS = Object.freeze([
     {
-        title: 'Orden',
+        title: N_('Orden'),
         items: [
-            ['Traer al frente', {kind: 'front'}],
-            ['Enviar al fondo', {kind: 'back'}],
+            [N_('Traer al frente'), {kind: 'front'}],
+            [N_('Enviar al fondo'), {kind: 'back'}],
         ],
     },
 ]);
@@ -94,6 +95,7 @@ const FREE_SECTIONS = Object.freeze([
  * @property {(id: string, rect: {x: number, y: number, width: number, height: number}) => void} onResizeEnd
  * @property {(id: string, mode: 'move' | 'resize') => void} onDragUpdate - Durante el arrastre, con el marco ya actualizado.
  * @property {(id: string, action: object) => void} onAction
+ * @property {(id: string) => void} onSelect - Al pulsar el widget en modo edicion.
  */
 
 export const WidgetFrame = GObject.registerClass(
@@ -110,10 +112,12 @@ class WidgetFrame extends St.Widget {
      * @param {string} [params.variant] - Modelo actual.
      * @param {string} [params.cardStyle] - Estilo de tarjeta actual.
      * @param {string} [params.placementMode] - `grid` o `free`.
+     * @param {Array<[number, string]>} [params.monitors] - Otros monitores a los que se puede mover.
      */
     _init({
         widgetId, content, theme, minPixelSize, controller, onActivate = null,
         variants = [], variant = '', cardStyle = 'card', placementMode = PLACEMENT_MODES.GRID,
+        monitors = [],
     }) {
         super._init({
             layout_manager: new Clutter.BinLayout(),
@@ -127,6 +131,7 @@ class WidgetFrame extends St.Widget {
         this._variant = variant;
         this._cardStyle = cardStyle;
         this._placementMode = placementMode;
+        this._monitors = monitors;
         this._drag = null;
         this._grab = null;
         this._dragHandlerIds = [];
@@ -198,6 +203,16 @@ class WidgetFrame extends St.Widget {
     }
 
     /**
+     * @param {boolean} selected - True si el teclado actua sobre este widget.
+     */
+    setSelected(selected) {
+        if (selected)
+            this._shield.add_style_class_name('wm-edit-selected');
+        else
+            this._shield.remove_style_class_name('wm-edit-selected');
+    }
+
+    /**
      * Capa transparente que, en modo edicion, intercepta los clics para
      * que los botones del widget no reaccionen mientras se recoloca.
      *
@@ -225,7 +240,7 @@ class WidgetFrame extends St.Widget {
         this._menuButton = new St.Button({
             style_class: 'wm-edit-button',
             child: new St.Icon({icon_name: 'view-more-symbolic', icon_size: 16}),
-            accessible_name: 'Opciones del widget',
+            accessible_name: _(N_('Opciones del widget')),
             x_expand: true,
             y_expand: true,
             x_align: Clutter.ActorAlign.END,
@@ -344,6 +359,7 @@ class WidgetFrame extends St.Widget {
         if (event.get_button() !== Clutter.BUTTON_PRIMARY || this._drag)
             return Clutter.EVENT_PROPAGATE;
 
+        this._controller.onSelect(this.widgetId);
         const [x, y] = event.get_coords();
         this._drag = {
             mode,
@@ -431,16 +447,17 @@ class WidgetFrame extends St.Widget {
         this._menuManager.addMenu(this._menu);
 
         for (const section of this._menuSections()) {
-            const subMenu = new PopupMenu.PopupSubMenuMenuItem(section.title);
+            const subMenu = new PopupMenu.PopupSubMenuMenuItem(_(section.title));
             for (const [label, action, selected] of section.items) {
-                const item = subMenu.menu.addAction(label, () => this._dispatchAction(action));
+                const item = subMenu.menu.addAction(_(label), () => this._dispatchAction(action));
                 if (selected)
                     item.setOrnament(PopupMenu.Ornament.DOT);
             }
             this._menu.addMenuItem(subMenu);
         }
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this._menu.addAction('Eliminar widget', () => this._dispatchAction({kind: 'remove'}));
+        this._menu.addAction(_(N_('Duplicar')), () => this._dispatchAction({kind: 'duplicate'}));
+        this._menu.addAction(_(N_('Eliminar widget')), () => this._dispatchAction({kind: 'remove'}));
     }
 
     /**
@@ -453,19 +470,25 @@ class WidgetFrame extends St.Widget {
         const sections = [];
         if (this._variants.length > 1) {
             sections.push({
-                title: 'Modelo',
+                title: N_('Modelo'),
                 items: this._variants.map(({id, name}) =>
                     [name, {kind: 'variant', value: id}, id === this._variant]),
             });
         }
         sections.push({
-            title: 'Tarjeta',
+            title: N_('Tarjeta'),
             items: CARD_STYLES.map(([value, label]) =>
                 [label, {kind: 'cardStyle', value}, value === this._cardStyle]),
         });
         sections.push(SIZE_SECTION);
         const isFree = this._placementMode === PLACEMENT_MODES.FREE;
         sections.push(...(isFree ? FREE_SECTIONS : GRID_SECTIONS));
+        if (this._monitors.length > 0) {
+            sections.push({
+                title: N_('Mover a otro monitor'),
+                items: this._monitors.map(([index, name]) => [name, {kind: 'monitor', value: index}]),
+            });
+        }
         return sections;
     }
 

@@ -2,10 +2,14 @@
  * Ventana de preferencias de Widget Manager (libadwaita).
  */
 
+import GLib from 'gi://GLib';
+
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {setLanguage} from './core/i18n.js';
 import {buildAppMenuPage} from './prefs/appMenuPage.js';
 import {buildAppearancePage} from './prefs/appearancePage.js';
+import {buildBackupGroup} from './prefs/backupGroup.js';
 import {DependenciesGroup} from './prefs/dependenciesGroup.js';
 import {buildDockPage} from './prefs/dockPage.js';
 import {buildGeneralPage} from './prefs/generalPage.js';
@@ -20,6 +24,7 @@ export default class WidgetManagerPreferences extends ExtensionPreferences {
      * @param {Adw.PreferencesWindow} window
      */
     fillPreferencesWindow(window) {
+        setLanguage(GLib.get_language_names());
         const settings = this.getSettings();
         // Se guarda en la ventana para que GSettings viva tanto como ella y
         // sigan funcionando los enlaces de las filas.
@@ -27,6 +32,7 @@ export default class WidgetManagerPreferences extends ExtensionPreferences {
 
         window.add(new WidgetsPageController(settings, window).page);
         const generalPage = buildGeneralPage(settings);
+        generalPage.add(buildBackupGroup(settings, window));
         generalPage.add(new DependenciesGroup({window}).group);
         generalPage.add(new UpdateGroup({
             window,

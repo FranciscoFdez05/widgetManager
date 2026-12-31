@@ -7,6 +7,8 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {_} from '../core/i18n.js';
+
 /** Aplicaciones por defecto de cada widget, por orden de preferencia (deb, flatpak y snap). */
 export const DEFAULT_APPS = Object.freeze({
     calendar: ['org.gnome.Calendar.desktop', 'gnome-calendar.desktop', 'org.gnome.Evolution.desktop'],
@@ -50,7 +52,7 @@ export class Launcher {
         }
         if (fallbackUri && this.openUri(fallbackUri))
             return true;
-        Main.notify('Widget Manager', `No se encontro ninguna de estas aplicaciones: ${candidates.join(', ')}`);
+        Main.notify('Widget Manager', _`No se encontro ninguna de estas aplicaciones: ${candidates.join(', ')}`);
         return false;
     }
 

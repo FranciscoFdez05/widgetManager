@@ -51,6 +51,8 @@ export function applyWidgetAction(layout, widgetId, action, cols, rows) {
         return updateWidget(layout, widgetId, {variant: action.value});
     case 'cardStyle':
         return updateWidget(layout, widgetId, {cardStyle: action.value});
+    case 'duplicate':
+        return duplicateWidget(layout, widgetId, cols, rows);
     case 'front':
         return moveInStack(layout, widgetId, true);
     case 'back':
@@ -179,6 +181,68 @@ export function addWidgetInFreeSlot(layout, type, cols, rows, makeId, variant) {
     if (!slot)
         return {layout, added: false};
     return {layout: addWidget(layout, {...entry, ...slot, variant: resolveVariant(type, variant)}), added: true};
+}
+
+/**
+ * Mueve o redimensiona un widget con el teclado. Al mover salta por encima
+ * de los widgets que encuentre en esa direccion.
+ *
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {string} widgetId
+ * @param {{dx: number, dy: number, resize: boolean}} step - En celdas.
+ * @param {number} cols
+ * @param {number} rows
+ * @returns {import('./layoutModel.js').Layout} La misma disposicion (identica) si no cabe.
+ */
+export function nudgeWidget(layout, widgetId, {dx, dy, resize}, cols, rows) {
+    const widget = layout.widgets.find(candidate => candidate.id === widgetId);
+    if (!widget)
+        return layout;
+    const {col, row, w, h} = clampRect(widget, cols, rows);
+    if (resize) {
+        const size = {w: w + dx, h: h + dy};
+        return size.w < 1 || size.h < 1 || col + size.w > cols || row + size.h > rows
+            ? layout
+            : setGridRect(layout, widgetId, {col, row, ...size}, cols, rows);
+    }
+    for (let distance = 1; ; distance++) {
+        const target = {col: col + dx * distance, row: row + dy * distance, w, h};
+        if (target.col < 0 || target.row < 0 || target.col + w > cols || target.row + h > rows)
+            return layout;
+        if (!collides(target, layout.widgets, widgetId))
+            return updateWidget(layout, widgetId, {col: target.col, row: target.row});
+    }
+}
+
+/** Desplazamiento de la copia en modo libre, para que no tape al original. */
+const DUPLICATE_OFFSET = 24;
+
+/**
+ * Copia un widget con su configuracion en el hueco libre mas cercano.
+ *
+ * @param {import('./layoutModel.js').Layout} layout
+ * @param {string} widgetId
+ * @param {number} cols
+ * @param {number} rows
+ * @param {() => string} [makeId]
+ * @returns {import('./layoutModel.js').Layout} La misma disposicion (identica) si no cabe.
+ */
+export function duplicateWidget(layout, widgetId, cols, rows, makeId) {
+    const source = layout.widgets.find(candidate => candidate.id === widgetId);
+    if (!source)
+        return layout;
+    const {id} = createWidgetEntry(source.type, {col: 0, row: 0}, makeId);
+    const size = clampRect(source, cols, rows);
+    const slot = findFreeSlot(size, layout.widgets, cols, rows, size);
+    if (!slot)
+        return layout;
+    const free = source.free
+        ? {free: {...source.free, x: source.free.x + DUPLICATE_OFFSET, y: source.free.y + DUPLICATE_OFFSET}}
+        : {};
+    return addWidget(layout, {
+        ...source, ...free, id, w: size.w, h: size.h, ...slot,
+        config: {...source.config}, style: {...source.style},
+    });
 }
 
 /**

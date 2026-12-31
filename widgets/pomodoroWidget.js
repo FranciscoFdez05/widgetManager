@@ -18,6 +18,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {_, N_} from '../core/i18n.js';
 import {
     createPomodoro,
     formatClock,
@@ -34,14 +35,14 @@ import {createDrawingArea, drawRing} from '../shell/drawing.js';
 import {BaseWidget} from './baseWidget.js';
 
 const PHASE_LABELS = Object.freeze({
-    [PHASES.WORK]: 'CONCENTRACION',
-    [PHASES.SHORT_BREAK]: 'DESCANSO',
-    [PHASES.LONG_BREAK]: 'DESCANSO LARGO',
+    [PHASES.WORK]: N_('CONCENTRACION'),
+    [PHASES.SHORT_BREAK]: N_('DESCANSO'),
+    [PHASES.LONG_BREAK]: N_('DESCANSO LARGO'),
 });
 const FINISHED_MESSAGES = Object.freeze({
-    [PHASES.WORK]: 'Sesion terminada. Toca descansar.',
-    [PHASES.SHORT_BREAK]: 'Descanso terminado. A por la siguiente sesion.',
-    [PHASES.LONG_BREAK]: 'Descanso largo terminado.',
+    [PHASES.WORK]: N_('Sesion terminada. Toca descansar.'),
+    [PHASES.SHORT_BREAK]: N_('Descanso terminado. A por la siguiente sesion.'),
+    [PHASES.LONG_BREAK]: N_('Descanso largo terminado.'),
 });
 
 const RING_LINE_RATIO = 0.07;
@@ -206,7 +207,7 @@ export class PomodoroWidget extends BaseWidget {
     _onTick() {
         const {state, finished} = tick(this._state, this._settingsForTimer(), Date.now());
         if (finished)
-            Main.notify('Pomodoro', FINISHED_MESSAGES[finished]);
+            Main.notify('Pomodoro', _(FINISHED_MESSAGES[finished]));
         this._update(state);
     }
 
@@ -216,10 +217,10 @@ export class PomodoroWidget extends BaseWidget {
     _update(state) {
         this._state = state;
         sharedState.set(this.entry.id, {state, configKey: this._configKey});
-        this._phase.text = PHASE_LABELS[state.phase];
+        this._phase.text = _(PHASE_LABELS[state.phase]);
         this._clock.text = formatClock(remainingMs(state, Date.now()));
         if (this._sessions)
-            this._sessions.text = `${state.completedSessions} sesiones hoy`;
+            this._sessions.text = _`${state.completedSessions} sesiones hoy`;
         if (this._toggleButton) {
             this._toggleButton.child.icon_name = state.running
                 ? 'media-playback-pause-symbolic'

@@ -8,6 +8,8 @@ import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {_} from '../core/i18n.js';
+
 /**
  * @param {Gio.Settings} settings
  * @param {string} key - Clave booleana.
@@ -61,7 +63,7 @@ export function entryRow(settings, key, title) {
  * @param {string} params.key - Clave a observar para refrescar la fila.
  * @param {string} params.title
  * @param {string} [params.subtitle]
- * @param {Array<[unknown, string]>} params.choices - Pares [valor, etiqueta].
+ * @param {Array<[unknown, string]>} params.choices - Pares [valor, etiqueta sin traducir].
  * @param {() => unknown} params.read
  * @param {(value: unknown) => void} params.write
  * @returns {Adw.ComboRow}
@@ -70,7 +72,7 @@ export function choiceRow({settings, key, title, subtitle = '', choices, read, w
     const row = new Adw.ComboRow({
         title,
         subtitle,
-        model: Gtk.StringList.new(choices.map(([, label]) => label)),
+        model: Gtk.StringList.new(choices.map(([, label]) => _(label))),
     });
     const sync = () => {
         const index = choices.findIndex(([value]) => value === read());

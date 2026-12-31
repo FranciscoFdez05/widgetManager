@@ -1,5 +1,5 @@
 /**
- * Capa de widgets en el escritorio.
+ * Capa de widgets de un monitor (DesktopManager crea una por pantalla).
  *
  * Crea un actor en el grupo de fondo de la shell (encima del fondo de
  * pantalla y debajo de todas las ventanas), calcula la rejilla del monitor y
@@ -18,34 +18,62 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {clampFreeRect, PLACEMENT_MODES, resolveFreeRect, resolvePlacementMode} from '../core/freePlacement.js';
-import {applyWidgetAction, moveWidget, setFreeRect, setGridRect} from '../core/layoutActions.js';
+import {applyWidgetAction, moveWidget, nudgeWidget, setFreeRect, setGridRect} from '../core/layoutActions.js';
 import {clampRect, GridGeometry, SIZE_PRESETS} from '../core/gridEngine.js';
+import {_} from '../core/i18n.js';
 import {updateWidget} from '../core/layoutModel.js';
 import {mergeTheme, readTheme} from '../core/theme.js';
 import {getWidgetType} from '../core/widgetCatalog.js';
 import {DragPreview} from './dragPreview.js';
+import {buildEditToolbar} from './editToolbar.js';
 import {GridOverlay} from './gridOverlay.js';
 import {WidgetFrame} from './widgetFrame.js';
 
 /** Claves cuyo cambio obliga a recalcular la rejilla. */
-const GEOMETRY_KEYS = new Set(['cell-size', 'cell-gap', 'grid-margin', 'monitor-index']);
+const GEOMETRY_KEYS = new Set(['cell-size', 'cell-gap', 'grid-margin']);
 /** Claves cuyo cambio obliga a redibujar los widgets. */
 const RENDER_KEYS = new Set([
-    'card-color', 'card-opacity', 'foreground-color', 'accent-color',
+    'theme-mode', 'card-color', 'card-opacity', 'foreground-color', 'accent-color',
     'corner-radius', 'font-family', 'clock-24h', 'calendar-first-day',
 ]);
 const MOVE_ANIMATION_MS = 180;
+const TOOLBAR_MARGIN = 24;
+/** Pixeles por pulsacion al mover o redimensionar en modo libre. */
+const FREE_STEP = 10;
+const ARROW_STEPS = new Map([
+    [Clutter.KEY_Left, [-1, 0]],
+    [Clutter.KEY_Right, [1, 0]],
+    [Clutter.KEY_Up, [0, -1]],
+    [Clutter.KEY_Down, [0, 1]],
+]);
 
 export class DesktopController {
     /**
      * @param {object} params
      * @param {object} params.settings - Gio.Settings de la extension.
-     * @param {import('../core/layoutStore.js').LayoutStore} params.store
+     * @param {import('../core/monitorStore.js').MonitorStore} params.store - Widgets de este monitor.
+     * @param {import('../core/layoutHistory.js').LayoutHistory} params.history
+     * @param {import('./interfaceTheme.js').InterfaceTheme} params.interfaceTheme
+     * @param {number} params.monitorIndex
+     * @param {boolean} params.isMain - Publica el tamano de la rejilla y muestra la barra de edicion.
+     * @param {() => Array<[number, string]>} params.getMonitorTargets
+     * @param {(id: string, monitor: number) => void} params.moveToMonitor
      * @param {(context: object) => import('../widgets/baseWidget.js').BaseWidget} params.createWidget
      * @param {import('../widgets/baseWidget.js').WidgetServices} params.services
      */
-    constructor({settings, store, createWidget, services}) {
+    constructor({
+        settings, store, history, interfaceTheme, createWidget, services,
+        monitorIndex, isMain, getMonitorTargets, moveToMonitor,
+    }) {
         this._settings = settings;
+        this._history = history;
+        this._interfaceTheme = interfaceTheme;
+        this._isMain = isMain;
+        this._getMonitorTargets = getMonitorTargets;
+        this._moveToMonitor = moveToMonitor;
+        this._toolbar = null;
+        // Widget sobre el que actua el teclado en modo edicion.
+        this._selectedId = null;
         this._store = store;
         this._createWidget = createWidget;
         this._services = services;
@@ -56,7 +84,7 @@ export class DesktopController {
         // hay que destruir y recrear los widgets.
         this._geometryKey = null;
         this._rebuildId = 0;
-        this._monitorIndex = -1;
+        this._monitorIndex = monitorIndex;
         this._unsubscribeEvents = null;
         this._signalIds = [];
         // Disposicion leida al empezar un arrastre: la vista previa la
@@ -70,6 +98,16 @@ export class DesktopController {
         this._layer.add_child(this._overlay);
         this._preview = new DragPreview();
         this._layer.add_child(this._preview);
+        if (this._isMain) {
+            this._toolbar = buildEditToolbar({
+                history: this._history,
+                onDone: () => this._settings.set_boolean('edit-mode', false),
+            });
+            this._layer.add_child(this._toolbar);
+        }
+        // El foco lo tiene la capa y no el marco: los marcos se recrean con
+        // cada cambio y lo perderian a mitad de una serie de pulsaciones.
+        this._layer.connect('key-press-event', (_actor, event) => this._onKeyPress(event));
         // API privada: es la unica capa entre el fondo y las ventanas. Si
         // GNOME la cambia, este es el unico punto que hay que adaptar.
         Main.layoutManager._backgroundGroup.add_child(this._layer);
@@ -112,8 +150,25 @@ export class DesktopController {
         this._layer = null;
         this._overlay = null;
         this._preview = null;
+        this._toolbar = null;
         this._dragLayout = null;
         this._geometryKey = null;
+    }
+
+    /** @returns {{cols: number, rows: number} | null} */
+    get gridSize() {
+        return this._geometry && {cols: this._geometry.cols, rows: this._geometry.rows};
+    }
+
+    /** @returns {import('../core/layoutModel.js').Layout} Widgets de este monitor. */
+    loadLayout() {
+        return this._store.load();
+    }
+
+    /** Redibuja los widgets, por ejemplo al cambiar el estilo de GNOME. */
+    redraw() {
+        this._destroyAllFrames();
+        this._syncFrames();
     }
 
     /**
@@ -132,12 +187,10 @@ export class DesktopController {
         if (GEOMETRY_KEYS.has(key)) {
             this._rebuild();
         } else if (RENDER_KEYS.has(key)) {
-            this._destroyAllFrames();
-            this._syncFrames();
+            this.redraw();
         } else if (key === 'placement-mode') {
             // El menu de edicion y la posicion de cada marco dependen del modo.
-            this._destroyAllFrames();
-            this._syncFrames();
+            this.redraw();
             this._applyEditMode();
         } else if (key === 'edit-mode' || key === 'show-grid') {
             this._applyEditMode();
@@ -155,17 +208,18 @@ export class DesktopController {
     }
 
     /**
-     * Recalcula la rejilla para el monitor elegido y redibuja todo, salvo
+     * Recalcula la rejilla de este monitor y redibuja todo, salvo
      * que el monitor, el area de trabajo y los ajustes de la rejilla sean
      * los mismos: recrear los widgets sin motivo les hace perder su estado
      * (historial de la grafica, posicion del multimedia) y parpadear.
      */
     _rebuild() {
-        const monitor = this._resolveMonitor();
+        // Al desconectar una pantalla el gestor destruye este controlador
+        // en un idle; hasta entonces no hay nada que calcular.
+        const monitor = Main.layoutManager.monitors[this._monitorIndex];
         if (!monitor)
             return;
 
-        this._monitorIndex = monitor.index;
         const workArea = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
         const margin = this._settings.get_int('grid-margin');
         const geometryKey = JSON.stringify([
@@ -176,8 +230,6 @@ export class DesktopController {
         if (geometryKey === this._geometryKey) {
             // Al recrear el fondo la shell puede insertar actores encima.
             Main.layoutManager._backgroundGroup.set_child_above_sibling(this._layer, null);
-            // El monitor elegido puede ser otro aunque mida lo mismo.
-            this._applyPause();
             return;
         }
         this._geometryKey = geometryKey;
@@ -206,13 +258,6 @@ export class DesktopController {
         this._applyEditMode();
     }
 
-    /** @returns {object | null} Monitor de Main.layoutManager.monitors. */
-    _resolveMonitor() {
-        const monitors = Main.layoutManager.monitors;
-        const index = this._settings.get_int('monitor-index');
-        return monitors[index] ?? Main.layoutManager.primaryMonitor ?? null;
-    }
-
     /** @returns {'grid' | 'free'} */
     _placementMode() {
         return resolvePlacementMode(this._settings.get_string('placement-mode'));
@@ -228,6 +273,8 @@ export class DesktopController {
      * nuevos y aplicar acciones globales sin acceso a la shell.
      */
     _publishGridSize() {
+        if (!this._isMain)
+            return;
         if (this._settings.get_int('grid-columns') !== this._geometry.cols)
             this._settings.set_int('grid-columns', this._geometry.cols);
         if (this._settings.get_int('grid-rows') !== this._geometry.rows)
@@ -243,7 +290,7 @@ export class DesktopController {
             return;
 
         const layout = this._store.load();
-        const theme = readTheme(this._settings);
+        const theme = readTheme(this._settings, this._interfaceTheme.read());
         const liveIds = new Set();
 
         layout.widgets.forEach(entry => {
@@ -279,6 +326,8 @@ export class DesktopController {
             if (record)
                 this._layer.set_child_above_sibling(record.frame, null);
         }
+        if (this._toolbar)
+            this._layer.set_child_above_sibling(this._toolbar, null);
     }
 
     /**
@@ -371,7 +420,9 @@ export class DesktopController {
             variant: entry.variant,
             cardStyle: entry.cardStyle,
             placementMode: this._placementMode(),
+            monitors: this._getMonitorTargets(),
         });
+        frame.setSelected(entry.id === this._selectedId);
         frame.targetWidth = size.width;
         frame.targetHeight = size.height;
         frame.set_size(size.width, size.height);
@@ -463,6 +514,113 @@ export class DesktopController {
         this._overlay.visible = editMode && !this._isFree() && this._settings.get_boolean('show-grid');
         for (const {frame} of this._frames.values())
             frame.setEditMode(editMode);
+        if (this._toolbar) {
+            this._toolbar.visible = editMode;
+            this._placeToolbar();
+        }
+        if (!editMode) {
+            this._select(null);
+            if (global.stage.get_key_focus() === this._layer)
+                global.stage.set_key_focus(null);
+        }
+    }
+
+    /** Centra la barra de edicion en el borde inferior del area de trabajo. */
+    _placeToolbar() {
+        if (!this._geometry)
+            return;
+        const [, width] = this._toolbar.get_preferred_width(-1);
+        const [, height] = this._toolbar.get_preferred_height(width);
+        this._toolbar.set_position(
+            Math.round(this._geometry.originX + (this._geometry.width - width) / 2),
+            Math.round(this._geometry.originY + this._geometry.height - height - TOOLBAR_MARGIN));
+    }
+
+    /**
+     * @param {string | null} id
+     */
+    _select(id) {
+        this._selectedId = id;
+        for (const [frameId, {frame}] of this._frames)
+            frame.setSelected(frameId === id);
+    }
+
+    /**
+     * Teclado del modo edicion. Solo llega aqui cuando el escritorio tiene
+     * el foco (al pulsar un widget), asi que no roba teclas a las ventanas.
+     *
+     * @param {Clutter.Event} event
+     * @returns {boolean}
+     */
+    _onKeyPress(event) {
+        if (!this._settings.get_boolean('edit-mode'))
+            return Clutter.EVENT_PROPAGATE;
+        const symbol = event.get_key_symbol();
+        const state = event.get_state();
+        const hasShift = (state & Clutter.ModifierType.SHIFT_MASK) !== 0;
+
+        if ((state & Clutter.ModifierType.CONTROL_MASK) !== 0)
+            return this._onControlKey(symbol, hasShift);
+        if (symbol === Clutter.KEY_Escape) {
+            this._settings.set_boolean('edit-mode', false);
+            return Clutter.EVENT_STOP;
+        }
+        if (!this._frames.has(this._selectedId))
+            return Clutter.EVENT_PROPAGATE;
+        if (symbol === Clutter.KEY_Delete) {
+            this.onAction(this._selectedId, {kind: 'remove'});
+            return Clutter.EVENT_STOP;
+        }
+        const step = ARROW_STEPS.get(symbol);
+        if (!step)
+            return Clutter.EVENT_PROPAGATE;
+        this._nudge(step[0], step[1], hasShift);
+        return Clutter.EVENT_STOP;
+    }
+
+    /**
+     * @param {number} symbol
+     * @param {boolean} hasShift
+     * @returns {boolean}
+     */
+    _onControlKey(symbol, hasShift) {
+        // Con mayusculas el simbolo llega como Z y no como z.
+        if (symbol === Clutter.KEY_z || symbol === Clutter.KEY_Z) {
+            if (hasShift)
+                this._history.redo();
+            else
+                this._history.undo();
+        } else if (symbol === Clutter.KEY_y || symbol === Clutter.KEY_Y) {
+            this._history.redo();
+        } else if ((symbol === Clutter.KEY_d || symbol === Clutter.KEY_D) && this._frames.has(this._selectedId)) {
+            this.onAction(this._selectedId, {kind: 'duplicate'});
+        } else {
+            return Clutter.EVENT_PROPAGATE;
+        }
+        return Clutter.EVENT_STOP;
+    }
+
+    /**
+     * @param {number} dx - -1, 0 o 1.
+     * @param {number} dy
+     * @param {boolean} resize
+     */
+    _nudge(dx, dy, resize) {
+        const id = this._selectedId;
+        if (!this._isFree()) {
+            const {cols, rows} = this._geometry;
+            this._commit(layout => nudgeWidget(layout, id, {dx, dy, resize}, cols, rows));
+            return;
+        }
+        // Se parte de lo guardado y no del marco, que puede estar a mitad de
+        // la animacion de la pulsacion anterior.
+        const entry = this._store.load().widgets.find(widget => widget.id === id);
+        if (!entry)
+            return;
+        const rect = this._frameRect(entry);
+        this._commitFreeRect(id, resize
+            ? {...rect, width: rect.width + dx * FREE_STEP, height: rect.height + dy * FREE_STEP}
+            : {...rect, x: rect.x + dx * FREE_STEP, y: rect.y + dy * FREE_STEP});
     }
 
     /**
@@ -470,6 +628,7 @@ export class DesktopController {
      * no habia sitio), devuelve los marcos a su posicion guardada.
      *
      * @param {(layout: object) => object} transform
+     * @returns {boolean} True si se guardo algun cambio.
      */
     _commit(transform) {
         let changed = false;
@@ -480,9 +639,20 @@ export class DesktopController {
         }
         if (!changed)
             this._syncFrames();
+        return changed;
     }
 
     // --- FrameController -------------------------------------------------
+
+    /**
+     * Selecciona un widget y da el foco de teclado al escritorio.
+     *
+     * @param {string} id
+     */
+    onSelect(id) {
+        this._select(id);
+        this._layer.grab_key_focus();
+    }
 
     /**
      * @param {string} id
@@ -618,6 +788,10 @@ export class DesktopController {
      * @param {object} action
      */
     onAction(id, action) {
+        if (action.kind === 'monitor') {
+            this._moveToMonitor(id, action.value);
+            return;
+        }
         // En modo libre los tamanos predefinidos se traducen a pixeles y se
         // conserva la esquina superior izquierda.
         if (this._isFree() && action.kind === 'size') {
@@ -628,7 +802,9 @@ export class DesktopController {
             return;
         }
         const {cols, rows} = this._geometry;
-        this._commit(layout => applyWidgetAction(layout, id, action, cols, rows));
+        const changed = this._commit(layout => applyWidgetAction(layout, id, action, cols, rows));
+        if (!changed && action.kind === 'duplicate')
+            Main.notify('Widget Manager', _('No queda sitio libre en la rejilla para ese widget'));
     }
 
     /**

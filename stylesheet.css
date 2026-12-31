@@ -32,6 +32,28 @@
   background-color: rgba(0, 0, 0, 0.8);
 }
 
+.wm-edit-shield.wm-edit-selected {
+  border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.wm-edit-toolbar {
+  padding: 6px;
+  spacing: 6px;
+  border-radius: 99px;
+  background-color: rgba(0, 0, 0, 0.75);
+}
+
+.wm-edit-toolbar-button {
+  padding: 6px 14px;
+  border-radius: 99px;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.wm-edit-toolbar-button:hover {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
 /* Tiradores de redimensionado: la zona sensible es mas grande que la
    marca visible para que sea facil de agarrar. */
 .wm-resize-side.wm-resize-n,
@@ -880,4 +902,88 @@
 
 .wm-dock-info-entry {
   min-width: 200px;
+}
+
+/* Agenda */
+.wm-agenda-row {
+  spacing: 8px;
+  padding: 3px 0;
+}
+
+.wm-agenda-mark {
+  width: 3px;
+  border-radius: 2px;
+}
+
+.wm-agenda-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Texto secundario y cifras comunes a varios widgets */
+.wm-soft {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.wm-heading {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.wm-body {
+  font-size: 13px;
+}
+
+.wm-figure {
+  font-weight: 800;
+  font-feature-settings: "tnum";
+}
+
+.wm-accent-panel {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #ffffff;
+}
+
+/* Tareas */
+.wm-task {
+  padding: 3px 4px;
+  border-radius: 8px;
+}
+
+.wm-task:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.wm-task-box {
+  spacing: 8px;
+}
+
+/* Bateria */
+.wm-battery {
+  spacing: 8px;
+}
+
+/* Fotos */
+.wm-photo-polaroid {
+  padding: 8px 8px 0 8px;
+  background-color: #ffffff;
+  color: #1e1e22;
+}
+
+.wm-photo-framed {
+  padding: 6px;
+}
+
+.wm-photo-caption {
+  height: 24px;
+  font-size: 11px;
+  text-align: center;
+}
+
+/* Script propio */
+.wm-command-terminal {
+  font-family: monospace;
+  font-size: 12px;
 }

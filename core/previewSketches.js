@@ -196,6 +196,14 @@ const WIDGET_SKETCHES = Object.freeze({
                 bar(0.14, y + 0.035, [0.2, 0.3, 0.25, 0.28][index], index === 0 ? 'fg' : 'soft'),
             ]),
         ],
+        agenda: () => [
+            bar(0.1, 0.1, 0.4, 'accent', 0.06),
+            ...[0.28, 0.48, 0.68].flatMap((y, index) => [
+                rect(0.1, y, 0.02, 0.14, 'accent', 0.5),
+                bar(0.17, y + 0.01, [0.6, 0.45, 0.55][index], 'fg'),
+                bar(0.17, y + 0.09, 0.25),
+            ]),
+        ],
     },
     notes: {
         note: () => [bar(0.1, 0.1, 0.4, 'fg', 0.07), ...textLines(0.1, 0.3, 0.8, 5, 0.12)],
@@ -432,6 +440,137 @@ const WIDGET_SKETCHES = Object.freeze({
             bar(0.3, 0.55, 0.4, 'accent', 0.05),
             ...[0.32, 0.44, 0.56, 0.68].map((x, index) => circle(x, 0.78, 0.045, index < 2 ? 'accent' : 'faint')),
         ],
+    },
+    tasks: {
+        list: () => [
+            bar(0.1, 0.1, 0.4, 'fg', 0.07),
+            ...[0.3, 0.46, 0.62, 0.78].flatMap((y, index) => [
+                rect(0.1, y, 0.07, 0.07, index < 2 ? 'accent' : 'soft', 0.2, index < 2),
+                bar(0.23, y + 0.01, [0.5, 0.35, 0.6, 0.45][index], index < 2 ? 'faint' : 'fg'),
+            ]),
+        ],
+        pending: () => [
+            bar(0.1, 0.1, 0.4, 'fg', 0.07),
+            ...[0.32, 0.52, 0.72].flatMap((y, index) => [
+                rect(0.1, y, 0.07, 0.07, 'soft', 0.2, false),
+                bar(0.23, y + 0.01, [0.6, 0.45, 0.5][index], 'fg'),
+            ]),
+        ],
+        progress: () => [
+            text(0.1, 0.42, '3/5', 0.26, {bold: true}),
+            rect(0.1, 0.52, 0.8, 0.07, 'faint', 0.5),
+            rect(0.1, 0.52, 0.48, 0.07, 'accent', 0.5),
+            bar(0.1, 0.72, 0.6),
+        ],
+        next: () => [
+            bar(0.1, 0.14, 0.4, 'accent', 0.06),
+            text(0.1, 0.55, 'Compra', 0.2, {bold: true}),
+            bar(0.1, 0.8, 0.35),
+        ],
+        sticky: () => [
+            rect(0.06, 0.06, 0.88, 0.88, 'accent', 0.06),
+            ...[0.22, 0.42, 0.62].flatMap((y, index) => [
+                rect(0.14, y, 0.07, 0.07, 'fg', 0.2, index === 0),
+                bar(0.27, y + 0.01, [0.5, 0.4, 0.55][index], 'fg'),
+            ]),
+        ],
+    },
+    battery: {
+        list: () => [0.18, 0.44, 0.7].flatMap((y, index) => [
+            circle(0.13, y + 0.04, 0.05, 'soft'),
+            bar(0.23, y, 0.35),
+            rect(0.23, y + 0.09, 0.67, 0.05, 'faint', 0.5),
+            rect(0.23, y + 0.09, [0.55, 0.3, 0.6][index], 0.05, 'accent', 0.5),
+        ]),
+        rings: () => [0.2, 0.5, 0.8].flatMap((x, index) => [
+            circle(x, 0.45, 0.16, 'faint', false),
+            arc(x, 0.45, 0.16, 0, [0.8, 0.45, 0.9][index]),
+            circle(x, 0.45, 0.05, 'soft'),
+        ]),
+        compact: () => [0.25, 0.45, 0.65].flatMap((y, index) => [
+            circle(0.13, y + 0.02, 0.05, 'soft'),
+            text(0.9, y + 0.06, ['82%', '45%', '90%'][index], 0.14, {align: 'right', bold: true}),
+        ]),
+        gauges: () => [0.2, 0.5, 0.8].flatMap((x, index) => [
+            arc(x, 0.62, 0.17, -0.25, 0.25, 'faint'),
+            arc(x, 0.62, 0.17, -0.25, -0.25 + [0.8, 0.45, 0.9][index] * 0.5),
+            bar(x - 0.07, 0.8, 0.14),
+        ]),
+        primary: () => [
+            circle(0.18, 0.2, 0.06, 'soft'),
+            text(0.1, 0.66, '82%', 0.36, {bold: true}),
+            rect(0.1, 0.78, 0.8, 0.06, 'faint', 0.5),
+            rect(0.1, 0.78, 0.65, 0.06, 'accent', 0.5),
+        ],
+    },
+    countdown: {
+        days: () => [
+            bar(0.3, 0.14, 0.4, 'accent', 0.06),
+            text(0.5, 0.66, '42', 0.46, {align: 'center', bold: true}),
+            bar(0.4, 0.78, 0.2),
+        ],
+        detailed: () => [
+            bar(0.3, 0.16, 0.4, 'accent', 0.06),
+            ...[0.2, 0.5, 0.8].flatMap((x, index) => [
+                text(x, 0.6, ['42', '08', '15'][index], 0.26, {align: 'center', bold: true}),
+                bar(x - 0.07, 0.72, 0.14),
+            ]),
+        ],
+        minimal: () => [bar(0.1, 0.32, 0.5), text(0.1, 0.66, '42 d', 0.26, {bold: true})],
+        weeks: () => [
+            bar(0.3, 0.16, 0.4, 'accent', 0.06),
+            ...[0.32, 0.68].flatMap((x, index) => [
+                text(x, 0.62, ['6', '3'][index], 0.34, {align: 'center', bold: true}),
+                bar(x - 0.1, 0.74, 0.2),
+            ]),
+        ],
+        banner: () => [
+            rect(0, 0, 1, 1, 'accent', 0.1),
+            text(0.5, 0.56, '42', 0.36, {align: 'center', bold: true}),
+            bar(0.25, 0.7, 0.5, 'fg'),
+        ],
+    },
+    photos: {
+        cover: () => [
+            rect(0, 0, 1, 1, 'faint', 0.08),
+            circle(0.75, 0.28, 0.09, 'accent'),
+            line(0, 0.85, 0.35, 0.45, 'soft'),
+            line(0.35, 0.45, 0.6, 0.75, 'soft'),
+            line(0.6, 0.75, 0.75, 0.6, 'soft'),
+            line(0.75, 0.6, 1, 0.85, 'soft'),
+        ],
+        contain: () => [
+            rect(0.14, 0.18, 0.72, 0.64, 'faint', 0.04),
+            circle(0.7, 0.36, 0.07, 'accent'),
+            line(0.14, 0.75, 0.4, 0.45, 'soft'),
+            line(0.4, 0.45, 0.62, 0.75, 'soft'),
+        ],
+        polaroid: () => [
+            rect(0.2, 0.06, 0.6, 0.88, 'fg', 0.03),
+            rect(0.25, 0.12, 0.5, 0.6, 'accent', 0.02),
+            bar(0.35, 0.8, 0.3, 'faint'),
+        ],
+        caption: () => [rect(0, 0, 1, 0.78, 'faint', 0.06), circle(0.72, 0.28, 0.09, 'accent'), bar(0.1, 0.86, 0.5, 'fg')],
+        framed: () => [
+            rect(0.04, 0.05, 0.92, 0.9, 'accent', 0.05),
+            rect(0.09, 0.12, 0.82, 0.76, 'faint', 0.03),
+            line(0.09, 0.8, 0.4, 0.45, 'soft'),
+            line(0.4, 0.45, 0.7, 0.8, 'soft'),
+        ],
+    },
+    command: {
+        text: () => [bar(0.1, 0.12, 0.35, 'accent', 0.06), ...textLines(0.1, 0.32, 0.8, 4, 0.14, 'fg')],
+        terminal: () => [
+            rect(0.04, 0.06, 0.92, 0.88, 'faint', 0.06),
+            text(0.1, 0.3, '$ _', 0.16, {tone: 'accent', bold: true}),
+            ...textLines(0.1, 0.42, 0.7, 3, 0.14),
+        ],
+        figure: () => [
+            bar(0.3, 0.16, 0.4, 'accent', 0.06),
+            text(0.5, 0.68, '128', 0.42, {align: 'center', bold: true}),
+        ],
+        centered: () => [bar(0.25, 0.3, 0.5, 'fg'), bar(0.3, 0.45, 0.4, 'fg'), bar(0.2, 0.6, 0.6, 'fg')],
+        highlight: () => [rect(0, 0, 1, 1, 'accent', 0.1), ...textLines(0.12, 0.25, 0.76, 4, 0.14, 'fg')],
     },
     worldClock: {
         list: () => [0.2, 0.45, 0.7].flatMap((y, index) => [

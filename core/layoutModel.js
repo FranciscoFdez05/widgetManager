@@ -6,6 +6,7 @@
  * siempre objetos nuevos en lugar de mutar los existentes.
  */
 
+import {_} from './i18n.js';
 import {getWidgetType, isKnownWidgetType, resolveCardStyle, resolveVariant} from './widgetCatalog.js';
 
 export const LAYOUT_VERSION = 1;
@@ -42,6 +43,7 @@ export class LayoutError extends Error {
  * @property {string} cardStyle - Estilo de tarjeta (ver `CARD_STYLES`).
  * @property {FreeRect} [free] - Posicion y tamano en modo libre. Si falta, se
  *   deriva de la posicion en la rejilla.
+ * @property {number} [monitor] - Monitor asignado. Si falta, el principal.
  */
 
 /**
@@ -81,10 +83,10 @@ export function parseLayout(json) {
     try {
         raw = JSON.parse(json);
     } catch (error) {
-        throw new LayoutError('La disposicion guardada no es JSON valido', {cause: error});
+        throw new LayoutError(_('La disposicion guardada no es JSON valido'), {cause: error});
     }
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.widgets))
-        throw new LayoutError('La disposicion guardada no contiene la lista "widgets"');
+        throw new LayoutError(_('La disposicion guardada no contiene la lista "widgets"'));
 
     const seenIds = new Set();
     const widgets = [];
@@ -113,7 +115,7 @@ export function serializeLayout(layout) {
 function normalizeEntry(candidate) {
     if (!candidate || typeof candidate !== 'object')
         return null;
-    const {id, type, col, row, w, h, config, style, variant, cardStyle, free} = candidate;
+    const {id, type, col, row, w, h, config, style, variant, cardStyle, free, monitor} = candidate;
     if (typeof id !== 'string' || id === '' || !isKnownWidgetType(type))
         return null;
     if (![col, row].every(isNonNegativeInteger) || ![w, h].every(isPositiveInteger))
@@ -134,6 +136,7 @@ function normalizeEntry(candidate) {
         variant: resolveVariant(type, variant),
         cardStyle: resolveCardStyle(cardStyle),
         ...freeField(normalizeFreeRect(free)),
+        ...(isNonNegativeInteger(monitor) ? {monitor} : {}),
     };
 }
 
@@ -199,7 +202,7 @@ function normalizeStyle(style) {
 export function createWidgetEntry(type, position, makeId = defaultMakeId) {
     const widgetType = getWidgetType(type);
     if (!widgetType)
-        throw new LayoutError(`Tipo de widget desconocido: ${type}`);
+        throw new LayoutError(_`Tipo de widget desconocido: ${type}`);
     return {
         id: makeId(type),
         type,
