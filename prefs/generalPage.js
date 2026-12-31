@@ -3,6 +3,7 @@
  */
 
 import Adw from 'gi://Adw';
+import GLib from 'gi://GLib';
 
 import {_} from '../core/i18n.js';
 import {group, spinRow, switchRow} from './rows.js';
@@ -22,8 +23,7 @@ export function buildGeneralPage(settings) {
     editGroup.add(new Adw.ActionRow({
         title: _('Atajo de teclado'),
         // Los atajos llevan `<` y `>`, que se tomarian por marcado.
-        use_markup: false,
-        subtitle: _`${shortcut} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/toggle-edit-mode)`,
+        subtitle: _`${GLib.markup_escape_text(shortcut, -1)} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/toggle-edit-mode)`,
     }));
     page.add(editGroup);
 

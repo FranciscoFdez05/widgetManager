@@ -4,6 +4,7 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
 import {_, N_} from '../core/i18n.js';
 import {MENU_LAYOUT_GROUPS} from '../core/appMenuModel.js';
@@ -83,8 +84,7 @@ export function buildAppMenuPage(settings) {
     mainGroup.add(new Adw.ActionRow({
         title: _('Atajo de teclado'),
         // Los atajos llevan `<` y `>`, que se tomarian por marcado.
-        use_markup: false,
-        subtitle: _`${shortcut} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/appmenu-toggle)`,
+        subtitle: _`${GLib.markup_escape_text(shortcut, -1)} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/appmenu-toggle)`,
     }));
     page.add(mainGroup);
 
