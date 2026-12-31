@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run check
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libglib2.0-bin zip
+      - name: Validar y compilar el esquema
+        run: glib-compile-schemas --strict schemas
+      - name: Comprobar que la etiqueta coincide con la version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r '."version-name"' metadata.json)"
+      - name: Empaquetar
+        run: |
+          version="$(jq -r '."version-name"' metadata.json)"
+          mkdir dist
+          zip -r "dist/WidgetManager-$version-gnome-shell.zip" \
+            metadata.json extension.js prefs.js stylesheet.css LICENSE core shell widgets prefs schemas
+          cd dist && sha256sum *.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: widget-manager
+          path: dist/
+
+  # Instala el paquete en un GNOME Shell de verdad, sin pantalla.
+  smoke:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y gnome-shell gnome-shell-extension-prefs
+      - uses: actions/download-artifact@v7
+        with:
+          name: widget-manager
+          path: dist
+      - run: gnome-shell --version && bash scripts/smokeTest.sh dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, package, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: widget-manager
+          path: dist
+      # En borrador: se revisa y se publica a mano.
+      - name: Crear el borrador de la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          bash scripts/releaseNotes.sh "$version" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --draft --verify-tag \
+            --title "Widget Manager $version" --notes-file notes.md
