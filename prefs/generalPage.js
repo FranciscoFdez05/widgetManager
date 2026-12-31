@@ -21,6 +21,8 @@ export function buildGeneralPage(settings) {
     const shortcut = settings.get_strv('toggle-edit-mode').join(', ') || _('sin asignar');
     editGroup.add(new Adw.ActionRow({
         title: _('Atajo de teclado'),
+        // Los atajos llevan `<` y `>`, que se tomarian por marcado.
+        use_markup: false,
         subtitle: _`${shortcut} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/toggle-edit-mode)`,
     }));
     page.add(editGroup);

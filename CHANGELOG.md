@@ -29,6 +29,12 @@ Cambios de Widget Manager por versión. La 0.7.0 es la primera publicada en GitH
 - Paquete zip en GitHub, que se instala sin clonar el repositorio.
 - Documentación completa y README, en español e inglés, y fichero de licencia GPL-3.0.
 
+### Corregido
+
+- Los widgets de tiempo y de sol y luna, y el tiempo junto al dock, no llegaban a mostrar datos porque usaban una función que GNOME Shell no tiene.
+- Las preferencias se quedaban bloqueadas unos 10 segundos al abrirse y no detectaban el dock, así que tampoco se podía activar ni desactivar desde ellas.
+- Los atajos de teclado aparecían en blanco en las preferencias.
+
 ## 0.6.1 - 2026-12-08
 
 ### Añadido

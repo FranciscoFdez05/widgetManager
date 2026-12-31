@@ -117,6 +117,7 @@ export class ProfilesGroup {
      */
     _buildProfileRow(name, layout) {
         const row = new Adw.ActionRow({
+            use_markup: false,
             title: name,
             subtitle: layout.settings
                 ? _`${layout.widgets.length} widgets, apariencia y barra`

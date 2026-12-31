@@ -82,6 +82,8 @@ export function buildAppMenuPage(settings) {
     const shortcut = settings.get_strv('appmenu-toggle').join(', ') || _('sin asignar');
     mainGroup.add(new Adw.ActionRow({
         title: _('Atajo de teclado'),
+        // Los atajos llevan `<` y `>`, que se tomarian por marcado.
+        use_markup: false,
         subtitle: _`${shortcut} (se cambia con dconf en /org/gnome/shell/extensions/widget-manager/appmenu-toggle)`,
     }));
     page.add(mainGroup);

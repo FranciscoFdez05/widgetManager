@@ -23,7 +23,7 @@ if [ "${1:-}" != "--session" ]; then
         GSETTINGS_BACKEND=keyfile WAYLAND_DISPLAY=wm-smoke LANG=C.UTF-8 \
         dbus-run-session -- bash "${BASH_SOURCE[0]}" --session "$PACKAGE" 2>&1 | tee "$SANDBOX/log"
     # Los errores de un widget no impiden activar la extension: solo se ven aqui.
-    if grep -E 'JS ERROR|\[widget-manager\]' "$SANDBOX/log" | grep -v 'Gio.IOErrorEnum'; then
+    if grep -E 'JS ERROR|Failed to set text|\[widget-manager\]' "$SANDBOX/log" | grep -v 'Gio.IOErrorEnum'; then
         echo "La extension ha registrado errores" >&2
         exit 1
     fi

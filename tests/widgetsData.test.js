@@ -49,6 +49,7 @@ describe('tiempo', () => {
     it('construye las URL codificando la ciudad', () => {
         assert.match(buildGeocodingUrl(' Buenos Aires '), /name=Buenos\+Aires&count=1/);
         assert.throws(() => buildGeocodingUrl('  '), RangeError);
+        assert.equal(new URL(buildGeocodingUrl('A&B = Ñ')).searchParams.get('name'), 'A&B = Ñ');
         const url = buildForecastUrl({latitude: 40.4, longitude: -3.7}, 'fahrenheit');
         assert.match(url, /latitude=40.4&longitude=-3.7/);
         assert.match(url, /temperature_unit=fahrenheit/);

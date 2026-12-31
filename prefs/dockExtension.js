@@ -10,8 +10,11 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const BUS_NAME = 'org.gnome.Shell.Extensions';
-const OBJECT_PATH = '/org/gnome/Shell/Extensions';
+// Se pregunta a GNOME Shell y no al servicio `org.gnome.Shell.Extensions`:
+// las preferencias se ejecutan dentro de ese servicio y se bloquearian
+// esperandose a si mismas.
+const BUS_NAME = 'org.gnome.Shell';
+const OBJECT_PATH = '/org/gnome/Shell';
 const INTERFACE_NAME = 'org.gnome.Shell.Extensions';
 const CALL_TIMEOUT_MS = 5000;
 

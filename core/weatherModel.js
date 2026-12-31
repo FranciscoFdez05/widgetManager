@@ -37,6 +37,18 @@ export function weatherCodeInfo(code, isDay) {
 }
 
 /**
+ * Parametros de una URL. GNOME Shell no tiene URLSearchParams.
+ *
+ * @param {Record<string, string>} params
+ * @returns {string}
+ */
+function toQuery(params) {
+    return Object.entries(params)
+        .map(pair => pair.map(encodeURIComponent).join('=').replaceAll('%20', '+'))
+        .join('&');
+}
+
+/**
  * @param {string} city
  * @returns {string}
  * @throws {RangeError} Si la ciudad esta vacia.
@@ -45,7 +57,7 @@ export function buildGeocodingUrl(city) {
     const name = (city ?? '').trim();
     if (!name)
         throw new RangeError('Indica una ciudad');
-    const params = new URLSearchParams({name, count: '1', language: 'es', format: 'json'});
+    const params = toQuery({name, count: '1', language: 'es', format: 'json'});
     return `${GEOCODING_ENDPOINT}?${params}`;
 }
 
@@ -73,7 +85,7 @@ export function parseGeocoding(json) {
  * @returns {string}
  */
 export function buildForecastUrl(place, units) {
-    const params = new URLSearchParams({
+    const params = toQuery({
         latitude: String(place.latitude),
         longitude: String(place.longitude),
         current: 'temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m',

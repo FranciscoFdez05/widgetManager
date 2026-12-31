@@ -89,6 +89,7 @@ export class UpdateGroup {
     /** @returns {Adw.ActionRow} */
     _buildUpdateRow() {
         this._updateRow = new Adw.ActionRow({
+            use_markup: false,
             title: _('Actualizar desde GitHub'),
             subtitle: this._repoPath
                 ? _`Clon en ${this._repoPath}`
